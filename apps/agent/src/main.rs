@@ -1,7 +1,9 @@
 use anyhow::{Context, Result, bail};
-use native_monitor_collector_api::SystemCollector;
-use native_monitor_collectors_common::SysinfoCollector;
-use native_monitor_domain::{MetricHistory, SystemSnapshot};
+use native_monitor_collector_api::{Capability, SystemCollector};
+use native_monitor_collectors_common::{HostActivityProbe, SysinfoCollector};
+use native_monitor_domain::{
+    MetricHistory, MetricStatus, SlowdownInput, SystemSnapshot, explain_slowdown,
+};
 use native_monitor_exporters::{
     bind_loopback,
     remote_write::{RemoteWriteOptions, RemoteWriteStats, run_remote_write},
@@ -48,7 +50,17 @@ async fn main() -> Result<()> {
     let collection_interval = Duration::from_millis(settings.collection_interval_ms);
     let history_capacity = settings.history_capacity;
     let mut collector = SysinfoCollector::new();
-    let capabilities = Arc::new(collector.capabilities());
+    let mut capabilities = collector.capabilities();
+    capabilities.push(Capability {
+        name: "slowdown",
+        status: "supported",
+        source: if cfg!(target_os = "macos") {
+            "process-sample+macos-probe"
+        } else {
+            "process-sample"
+        },
+    });
+    let capabilities = Arc::new(capabilities);
     let metrics_snapshot_receiver = snapshot_receiver.clone();
     let metrics_shutdown_receiver = shutdown_receiver.clone();
     let metrics_families = settings.export.prometheus.families.clone();
@@ -84,6 +96,7 @@ async fn main() -> Result<()> {
         .spawn(move || {
             let mut cpu_history = MetricHistory::new(history_capacity);
             let mut memory_history = MetricHistory::new(history_capacity);
+            let mut host_activity = HostActivityProbe::new();
 
             while !worker_stop.load(Ordering::Acquire) {
                 let sample_started = Instant::now();
@@ -107,6 +120,23 @@ async fn main() -> Result<()> {
                     memory_history.push(memory_percent.clamp(0.0, 100.0));
                 }
 
+                if snapshot.cpu.status != MetricStatus::Error {
+                    let hints = host_activity
+                        .observe(&snapshot.processes, Instant::now())
+                        .clone();
+                    let report = explain_slowdown(&SlowdownInput {
+                        now_unix_seconds: snapshot.captured_at_unix_ms / 1_000,
+                        cpu_status: snapshot.cpu.status,
+                        total_cpu_percent: snapshot.cpu.total_usage_percent,
+                        processes: &snapshot.processes,
+                        hints,
+                        collection_failed: false,
+                    });
+                    snapshot.slowdown_sentence = report.sentence;
+                    snapshot.slowdown_menu_label = report.menu_label;
+                    snapshot.slowdown_sentence_en = report.sentence_en;
+                    snapshot.slowdown_menu_label_en = report.menu_label_en;
+                }
                 snapshot.add_history(&cpu_history, &memory_history);
                 let _previous_snapshot = snapshot_sender.send_replace(Arc::new(snapshot));
                 let wait = collection_interval.saturating_sub(sample_started.elapsed());

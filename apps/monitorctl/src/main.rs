@@ -30,6 +30,11 @@ async fn run() -> Result<()> {
                 "IPC protocol: {}.{}",
                 response.protocol_major, response.protocol_minor
             );
+            if response.slowdown_sentence.is_empty() {
+                println!("diagnóstico: aguardando amostra");
+            } else {
+                println!("diagnóstico: {}", response.slowdown_sentence);
+            }
         }
         "capabilities" => {
             ensure_no_more_arguments(arguments)?;

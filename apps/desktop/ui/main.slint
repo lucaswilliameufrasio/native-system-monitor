@@ -342,6 +342,35 @@ component ChartPanel inherits Rectangle {
     }
 }
 
+export component StatusTray inherits SystemTrayIcon {
+    in property <string> menu-sentence: "Aguardando diagnóstico do agente.";
+    in property <string> menu-label: "Medindo";
+    in property <string> open-label: "Abrir janela";
+    in property <string> quit-label: "Encerrar";
+    icon: @image-url("menu-bar-icon.png");
+    title: root.menu-label;
+    tooltip: root.menu-sentence;
+
+    callback open-requested();
+    callback quit-requested();
+
+    Menu {
+        MenuItem {
+            title: root.menu-sentence;
+            enabled: false;
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: root.open-label;
+            activated => { root.open-requested(); }
+        }
+        MenuItem {
+            title: root.quit-label;
+            activated => { root.quit-requested(); }
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     forward-focus: keyboard-shortcuts;
     in-out property <UiLanguage> language: UiLanguage.pt_br;
@@ -440,6 +469,7 @@ export component MainWindow inherits Window {
     background: #11161d;
 
     in-out property <string> agent-status: "";
+    in-out property <string> slowdown-sentence: "";
     in-out property <bool> agent-connected: false;
     in-out property <bool> agent-startup-configured: false;
     in-out property <string> sample-age: "";
@@ -639,6 +669,23 @@ export component MainWindow inherits Window {
                         root.density = UiDensity.compact;
                         root.density-selected("compact");
                     }
+                }
+            }
+
+            Rectangle {
+                min-height: 48px;
+                background: #19212b;
+                border-color: #2c3744;
+                border-width: 1px;
+                border-radius: 8px;
+                Text {
+                    x: 14px;
+                    y: 12px;
+                    width: parent.width - 28px;
+                    text: root.slowdown-sentence;
+                    wrap: word-wrap;
+                    color: #d5e2ef;
+                    font-size: 14px;
                 }
             }
 

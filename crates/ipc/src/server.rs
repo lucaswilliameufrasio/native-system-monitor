@@ -145,6 +145,10 @@ fn handle_request(
             protocol_major: PROTOCOL_MAJOR,
             protocol_minor: PROTOCOL_MINOR,
             status: "running".to_owned(),
+            slowdown_sentence: snapshot.slowdown_sentence.clone(),
+            slowdown_menu_label: snapshot.slowdown_menu_label.clone(),
+            slowdown_sentence_en: snapshot.slowdown_sentence_en.clone(),
+            slowdown_menu_label_en: snapshot.slowdown_menu_label_en.clone(),
             ..Response::default()
         },
         Operation::Capabilities => Response {
@@ -369,6 +373,10 @@ fn handle_request(
                         })
                         .collect(),
                     battery_status: snapshot.battery_status.as_str().to_owned(),
+                    slowdown_sentence: snapshot.slowdown_sentence.clone(),
+                    slowdown_menu_label: snapshot.slowdown_menu_label.clone(),
+                    slowdown_sentence_en: snapshot.slowdown_sentence_en.clone(),
+                    slowdown_menu_label_en: snapshot.slowdown_menu_label_en.clone(),
                 }),
                 ..Response::default()
             }

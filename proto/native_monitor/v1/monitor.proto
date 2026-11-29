@@ -52,6 +52,10 @@ message Response {
   Snapshot snapshot = 6;
   uint32 protocol_minor = 7;
   ProcessActionResult process_action_result = 8;
+  string slowdown_sentence = 9;
+  string slowdown_menu_label = 10;
+  string slowdown_sentence_en = 11;
+  string slowdown_menu_label_en = 12;
 }
 
 message Capability {
@@ -78,6 +82,10 @@ message Snapshot {
   repeated BatteryMetrics batteries = 15;
   string battery_status = 16;
   bool process_tree_truncated = 17;
+  string slowdown_sentence = 18;
+  string slowdown_menu_label = 19;
+  string slowdown_sentence_en = 20;
+  string slowdown_menu_label_en = 21;
 }
 
 message CpuMetrics {

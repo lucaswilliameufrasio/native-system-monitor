@@ -942,7 +942,7 @@ mod tests {
 
         assert!(output.contains("native_monitor_cpu_utilization_ratio 0.25"));
         assert!(output.contains("native_monitor_build_info{os=\""));
-        assert!(output.contains("version=\"0.1.0\"} 1"));
+        assert!(output.contains(&format!("version=\"{}\"}} 1", env!("CARGO_PKG_VERSION"))));
         assert!(output.contains("native_monitor_exporter_up 1"));
         assert!(output.contains("# TYPE native_monitor_remote_write_sent_batches_total counter"));
         assert!(output.contains("native_monitor_remote_write_enabled 0"));

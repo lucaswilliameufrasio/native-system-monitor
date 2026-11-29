@@ -4,8 +4,15 @@ As mudanças relevantes deste projeto serão registradas neste arquivo.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
 ### Adicionado
 
+- Diagnóstico em uma frase, em pt-BR e en-US, sobre o que está pesando na CPU:
+  Spotlight, Time Machine, Simulador iOS ou um processo sozinho. No macOS o menu
+  bar mostra o rótulo curto; fechar a janela esconde a interface e deixa o item.
+  O volume e a fase do backup só entram quando uma sonda local confirma. Não há
+  varredura do Simulador.
 - Interface desktop e rótulos acessíveis localizados para pt-BR e en-US,
   incluindo detalhes da árvore de processos, resumos de gráficos e estados
   dinâmicos de telemetria.
@@ -28,12 +35,15 @@ As mudanças relevantes deste projeto serão registradas neste arquivo.
 
 ### Alterado
 
+- O protocolo IPC local passa ao minor 12, com campos aditivos de diagnóstico.
+  Agentes antigos continuam legíveis; o controle de processos permanece no minor 11.
 - Taxas de I/O de volumes usam baselines de counters por ponto de montagem e
   tempo monotônico; I/O de dispositivo continua sendo uma métrica separada.
 - CI audita advisories RustSec e as licenças declaradas das dependências no Linux;
   Clippy, testes e builds exigem o lockfile versionado.
 - Licença do projeto definida como MIT, com `LICENSE` e aviso de copyright de
   2026.
+- A toolchain Rust fica centralizada em `mise.toml`.
 - Distribuição macOS planejada com `.app`/`.dmg` sem assinatura/notarização;
   checksums/proveniência continuam previstos para releases.
 
@@ -50,7 +60,7 @@ As mudanças relevantes deste projeto serão registradas neste arquivo.
   hardware real. O benchmark da UI usa renderer de teste software e não mede
   input-to-frame nativo. A opção de densidade extra compacta do plano ainda não
   foi definida nem implementada.
-- Este é um resumo de desenvolvimento não lançado, não um registro de release.
-  Homologação de instaladores e proveniência continuam pendentes. A allow-list
-  de terceiros foi aprovada e registrada em ADR-018; o novo gate passou na CI
-  Linux/macOS/Windows (execução 42593553670, commit `637ed3b`).
+- Esta é a primeira tag publicada. Homologação de instaladores e proveniência
+  continuam pendentes. A allow-list de terceiros foi aprovada e registrada em
+  ADR-018; o gate de licenças passou na CI Linux/macOS/Windows (execução
+  42593553670, commit `637ed3b`).

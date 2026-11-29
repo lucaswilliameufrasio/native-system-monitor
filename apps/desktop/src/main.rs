@@ -323,12 +323,21 @@ fn main() -> Result<()> {
 
     let ui_catalogs = Arc::new(UiCatalogs::load()?);
     let window = MainWindow::new().context("create the desktop window")?;
+    let menu_bar = install_menu_bar(&window)?;
+    let menu_bar_weak = menu_bar.as_ref().map(|tray| tray.as_weak());
+    let slowdown_texts = Arc::new(Mutex::new(SlowdownTexts::waiting()));
     let initial_locale = Locale::from_system();
     let sample_age_state = Arc::new(AtomicU8::new(SampleAgeState::WaitingForFirstSample.code()));
     let sample_captured_at = Arc::new(AtomicU64::new(0));
     let chart_history_ui_state = Arc::new(Mutex::new(ChartHistoryUiState::default()));
     let agent_status_state = Arc::new(Mutex::new(None::<AgentStatusState>));
     window.set_language(initial_locale.ui_language());
+    display_slowdown(
+        &window,
+        menu_bar_weak.as_ref(),
+        &SlowdownTexts::waiting(),
+        initial_locale,
+    );
     window.set_sample_age(SharedString::from(sample_age_status_text(
         SampleAgeState::WaitingForFirstSample,
         0,
@@ -420,6 +429,8 @@ fn main() -> Result<()> {
         }
     });
     let locale_for_callback = Arc::clone(&locale_state);
+    let slowdown_for_locale = Arc::clone(&slowdown_texts);
+    let menu_bar_for_locale = menu_bar_weak.clone();
     let catalogs_for_locale_callback = Arc::clone(&ui_catalogs);
     let sample_age_state_for_locale_callback = Arc::clone(&sample_age_state);
     let sample_captured_at_for_locale_callback = Arc::clone(&sample_captured_at);
@@ -436,6 +447,12 @@ fn main() -> Result<()> {
         locale_for_callback.store(locale.code(), Ordering::Release);
         if let Some(window) = weak_window_for_locale.upgrade() {
             window.set_language(locale.ui_language());
+            match slowdown_for_locale.lock() {
+                Ok(texts) => {
+                    display_slowdown(&window, menu_bar_for_locale.as_ref(), &texts, locale)
+                }
+                Err(error) => warn!(%error, "slowdown text is unavailable"),
+            }
             apply_header_texts(&window, &catalogs_for_locale_callback, locale);
             apply_navigation_texts(&window, &catalogs_for_locale_callback, locale);
             apply_density_texts(&window, &catalogs_for_locale_callback, locale);
@@ -715,6 +732,8 @@ fn main() -> Result<()> {
     let worker_stop = Arc::clone(&stop_worker);
     let worker_preferences = Arc::clone(&preferences);
     let worker_locale = Arc::clone(&locale_state);
+    let worker_slowdown_texts = Arc::clone(&slowdown_texts);
+    let worker_menu_bar = menu_bar_weak.clone();
     let worker_catalogs = Arc::clone(&ui_catalogs);
     let worker_sample_age_state = Arc::clone(&sample_age_state);
     let worker_sample_captured_at = Arc::clone(&sample_captured_at);
@@ -881,6 +900,22 @@ fn main() -> Result<()> {
                             }
                         }
                         if let Some(snapshot) = response.snapshot {
+                            let slowdown = if snapshot.slowdown_sentence.is_empty()
+                                && snapshot.slowdown_sentence_en.is_empty()
+                            {
+                                SlowdownTexts::waiting()
+                            } else {
+                                SlowdownTexts {
+                                    sentence_pt: snapshot.slowdown_sentence.clone(),
+                                    label_pt: snapshot.slowdown_menu_label.clone(),
+                                    sentence_en: snapshot.slowdown_sentence_en.clone(),
+                                    label_en: snapshot.slowdown_menu_label_en.clone(),
+                                }
+                            };
+                            match worker_slowdown_texts.lock() {
+                                Ok(mut texts) => *texts = slowdown,
+                                Err(error) => warn!(%error, "slowdown text is unavailable"),
+                            }
                             let total_memory_bytes = snapshot
                                 .memory
                                 .as_ref()
@@ -1415,6 +1450,8 @@ fn main() -> Result<()> {
                                 locale,
                             );
                             let weak_for_update = weak_window.clone();
+                            let slowdown_for_update = Arc::clone(&worker_slowdown_texts);
+                            let menu_bar_for_update = worker_menu_bar.clone();
                             let agent_status_state_for_update =
                                 Arc::clone(&worker_agent_status_state);
                             let catalogs_for_agent_status = Arc::clone(&worker_catalogs);
@@ -1444,6 +1481,15 @@ fn main() -> Result<()> {
                                     }
                                 }
                                 window.set_sample_age(SharedString::from(sample_age));
+                                match slowdown_for_update.lock() {
+                                    Ok(texts) => display_slowdown(
+                                        &window,
+                                        menu_bar_for_update.as_ref(),
+                                        &texts,
+                                        locale,
+                                    ),
+                                    Err(error) => warn!(%error, "slowdown text is unavailable"),
+                                }
                                 window.set_cpu_value(SharedString::from(cpu_value));
                                 window.set_cpu_status(SharedString::from(cpu_status));
                                 window.set_memory_value(SharedString::from(memory_value));
@@ -1552,7 +1598,14 @@ fn main() -> Result<()> {
                             &worker_catalogs,
                             locale,
                         );
+                        let disconnected = SlowdownTexts::disconnected();
+                        match worker_slowdown_texts.lock() {
+                            Ok(mut texts) => *texts = disconnected,
+                            Err(error) => warn!(%error, "slowdown text is unavailable"),
+                        }
                         let catalogs_for_status = Arc::clone(&worker_catalogs);
+                        let slowdown_for_status = Arc::clone(&worker_slowdown_texts);
+                        let menu_bar_for_status = worker_menu_bar.clone();
                         let agent_status_state_for_status = Arc::clone(&worker_agent_status_state);
                         let locale_for_status = Arc::clone(&worker_locale);
                         let weak_for_status = weak_window.clone();
@@ -1577,6 +1630,15 @@ fn main() -> Result<()> {
                                     }
                                 }
                                 window.set_sample_age(SharedString::from(sample_age));
+                                match slowdown_for_status.lock() {
+                                    Ok(texts) => display_slowdown(
+                                        &window,
+                                        menu_bar_for_status.as_ref(),
+                                        &texts,
+                                        locale,
+                                    ),
+                                    Err(error) => warn!(%error, "slowdown text is unavailable"),
+                                }
                                 apply_agent_connection_status_texts(
                                     &window,
                                     &catalogs_for_status,
@@ -1618,6 +1680,7 @@ fn main() -> Result<()> {
         })
         .context("start the desktop IPC worker")?;
 
+    let _menu_bar = menu_bar;
     let run_result = window.run();
     stop_worker.store(true, Ordering::Release);
     worker.thread().unpark();
@@ -1627,6 +1690,107 @@ fn main() -> Result<()> {
     run_result.context("run the desktop event loop")?;
 
     Ok(())
+}
+
+#[derive(Clone, Debug)]
+struct SlowdownTexts {
+    sentence_pt: String,
+    label_pt: String,
+    sentence_en: String,
+    label_en: String,
+}
+
+impl SlowdownTexts {
+    fn waiting() -> Self {
+        Self {
+            sentence_pt: "Aguardando diagnóstico do agente.".to_owned(),
+            label_pt: "Monitor".to_owned(),
+            sentence_en: "Waiting for the agent diagnosis.".to_owned(),
+            label_en: "Monitor".to_owned(),
+        }
+    }
+
+    fn disconnected() -> Self {
+        Self {
+            sentence_pt: "Sem conexão com o agente, então não dá para dizer o que está pesando."
+                .to_owned(),
+            label_pt: "Sem agente".to_owned(),
+            sentence_en: "No connection to the agent, so there is no way to say what is heavy."
+                .to_owned(),
+            label_en: "No agent".to_owned(),
+        }
+    }
+
+    fn for_locale(&self, locale: Locale) -> (&str, &str) {
+        match locale {
+            Locale::PtBr => (self.sentence_pt.as_str(), self.label_pt.as_str()),
+            Locale::EnUs => (self.sentence_en.as_str(), self.label_en.as_str()),
+        }
+    }
+}
+
+fn display_slowdown(
+    window: &MainWindow,
+    menu_bar: Option<&slint::Weak<StatusTray>>,
+    texts: &SlowdownTexts,
+    locale: Locale,
+) {
+    let (sentence, label) = texts.for_locale(locale);
+    window.set_slowdown_sentence(SharedString::from(sentence));
+    let Some(menu_bar) = menu_bar else {
+        return;
+    };
+    let Some(tray) = menu_bar.upgrade() else {
+        return;
+    };
+    tray.set_menu_sentence(SharedString::from(sentence));
+    tray.set_menu_label(SharedString::from(label));
+    let (open_label, quit_label) = match locale {
+        Locale::PtBr => ("Abrir janela", "Encerrar"),
+        Locale::EnUs => ("Open window", "Quit"),
+    };
+    tray.set_open_label(SharedString::from(open_label));
+    tray.set_quit_label(SharedString::from(quit_label));
+}
+
+fn install_menu_bar(window: &MainWindow) -> Result<Option<StatusTray>> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
+        Ok(None)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let tray = match StatusTray::new() {
+            Ok(tray) => tray,
+            Err(error) => {
+                warn!(%error, "menu bar item is unavailable");
+                return Ok(None);
+            }
+        };
+        let weak_window = window.as_weak();
+        tray.on_open_requested(move || {
+            let Some(window) = weak_window.upgrade() else {
+                return;
+            };
+            if let Err(error) = window.show() {
+                warn!(%error, "could not show the monitor window");
+            }
+        });
+        tray.on_quit_requested(|| {
+            if let Err(error) = slint::quit_event_loop() {
+                warn!(%error, "could not quit the monitor");
+            }
+        });
+        window
+            .window()
+            .on_close_requested(|| slint::CloseRequestResponse::HideWindow);
+        if let Err(error) = tray.show() {
+            warn!(%error, "could not show the menu bar item");
+            return Ok(None);
+        }
+        Ok(Some(tray))
+    }
 }
 
 fn discover_agent_executable() -> Result<PathBuf> {

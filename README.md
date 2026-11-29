@@ -9,7 +9,12 @@ de plataforma descritas abaixo. Ainda não é uma release V1 homologada.
 
 - A GUI e o agente são processos separados. Na primeira abertura, a GUI registra
   o agente no gerenciador da sessão do usuário e o inicia se necessário; fechar a
-  janela não encerra a coleta.
+  janela não encerra a coleta. No macOS, fechar a janela esconde o app e deixa o
+  item de menu bar; Encerrar no menu sai da interface.
+- O agente escreve uma frase, em pt-BR e en-US, sobre o que está pesando na CPU
+  (Spotlight, Time Machine, Simulador iOS ou um processo sozinho). O volume e a
+  fase do backup só entram quando uma sonda local confirma. Não há varredura do
+  Simulador.
 - O início no login usa LaunchAgent no macOS, `systemd --user` no Linux (fallback
   XDG autostart sem reinício automático após falha) e tarefa de logon no Windows.
   Não instala serviço de sistema nem exige root/admin. Remoção do registro no

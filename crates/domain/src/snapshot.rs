@@ -118,6 +118,10 @@ pub struct SystemSnapshot {
     pub cpu_history_percent: Vec<f32>,
     pub memory_history_percent: Vec<f32>,
     pub collection_status: String,
+    pub slowdown_sentence: String,
+    pub slowdown_menu_label: String,
+    pub slowdown_sentence_en: String,
+    pub slowdown_menu_label_en: String,
 }
 
 impl SystemSnapshot {
@@ -148,6 +152,12 @@ impl SystemSnapshot {
             cpu_history_percent: Vec::new(),
             memory_history_percent: Vec::new(),
             collection_status: "starting".to_owned(),
+            slowdown_sentence: "Ainda medindo a CPU. A frase aparece na próxima amostra."
+                .to_owned(),
+            slowdown_menu_label: "Medindo".to_owned(),
+            slowdown_sentence_en: "Still measuring CPU. The sentence appears on the next sample."
+                .to_owned(),
+            slowdown_menu_label_en: "Measuring".to_owned(),
         }
     }
 
@@ -156,6 +166,12 @@ impl SystemSnapshot {
         snapshot.cpu.status = MetricStatus::Error;
         snapshot.memory.status = MetricStatus::Error;
         snapshot.collection_status = reason;
+        snapshot.slowdown_sentence =
+            "A coleta falhou, então não dá para dizer o que está pesando.".to_owned();
+        snapshot.slowdown_menu_label = "Sem coleta".to_owned();
+        snapshot.slowdown_sentence_en =
+            "Collection failed, so there is no way to say what is heavy.".to_owned();
+        snapshot.slowdown_menu_label_en = "No sample".to_owned();
         snapshot
     }
 

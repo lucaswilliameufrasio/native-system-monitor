@@ -11,7 +11,10 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::{DiskRefreshKind, Disks, Networks, ProcessesToUpdate, System};
 
+mod host_activity;
 mod volume_io;
+
+pub use host_activity::HostActivityProbe;
 use volume_io::{VolumeIdentity, VolumeIoTracker, VolumeSample};
 
 #[derive(Clone, Copy)]
@@ -227,6 +230,10 @@ impl SystemCollector for SysinfoCollector {
             cpu_history_percent: Vec::new(),
             memory_history_percent: Vec::new(),
             collection_status: "ok".to_owned(),
+            slowdown_sentence: String::new(),
+            slowdown_menu_label: String::new(),
+            slowdown_sentence_en: String::new(),
+            slowdown_menu_label_en: String::new(),
         })
     }
 
