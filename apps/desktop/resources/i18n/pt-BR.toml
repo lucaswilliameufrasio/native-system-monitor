@@ -1,9 +1,8 @@
 [header]
 title = "Monitor do Sistema"
-tagline = "Visibilidade clara do seu computador"
 language-pt-br-accessible = "Português (Brasil)"
 language-en-us-accessible = "English (United States)"
-language-pt-br-short = "PT"
+language-pt-br-short = "PT-BR"
 language-en-us-short = "EN"
 agent-active = "Agente ativo"
 agent-unavailable = "Agente indisponível"
@@ -30,16 +29,23 @@ startup-launch-agent = "LaunchAgent do usuário"
 startup-windows-logon-task = "tarefa de logon do usuário"
 
 [navigation]
-section = "MONITORAMENTO"
+section = "Monitoramento"
 accessible-label = "Navegação principal"
 overview = "Visão geral"
 processes = "Processos"
 performance = "Desempenho"
 storage = "Armazenamento"
 network = "Rede"
+settings = "Configurações"
 collection-continues = "A coleta continua\ncom a janela fechada"
 keyboard-shortcut = "Ctrl+1–5: alternar entre páginas"
 keyboard-shortcut-accessible = "Atalho de teclado: Control mais um número de 1 a 5 alterna entre páginas"
+
+[settings]
+intro = "Idioma da janela e espaçamento das listas."
+language = "Idioma"
+density = "Densidade"
+shortcut = "Atalho: Ctrl+, ou ⌘,"
 
 [density]
 comfortable = "Confortável"
@@ -137,6 +143,7 @@ block-activity = "Atividade por dispositivo de bloco (Linux)"
 device = "Dispositivo"
 read-iops = "IOPS de leitura"
 write-iops = "IOPS de gravação"
+latency = "Latência (ms)"
 busy = "Ocupação"
 
 [network]

@@ -21,7 +21,6 @@ struct CountForms {
 #[serde(deny_unknown_fields)]
 struct HeaderCatalog {
     title: String,
-    tagline: String,
     #[serde(rename = "language-pt-br-accessible")]
     language_pt_br_accessible: String,
     #[serde(rename = "language-en-us-accessible")]
@@ -90,12 +89,22 @@ struct NavigationCatalog {
     performance: String,
     storage: String,
     network: String,
+    settings: String,
     #[serde(rename = "collection-continues")]
     collection_continues: String,
     #[serde(rename = "keyboard-shortcut")]
     keyboard_shortcut: String,
     #[serde(rename = "keyboard-shortcut-accessible")]
     keyboard_shortcut_accessible: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsCatalog {
+    intro: String,
+    language: String,
+    density: String,
+    shortcut: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -279,6 +288,7 @@ struct StorageCatalog {
     read_iops: String,
     #[serde(rename = "write-iops")]
     write_iops: String,
+    latency: String,
     busy: String,
 }
 
@@ -393,6 +403,7 @@ struct UiCatalog {
     #[serde(rename = "agent-status")]
     agent_status: AgentStatusCatalog,
     navigation: NavigationCatalog,
+    settings: SettingsCatalog,
     density: DensityCatalog,
     overview: OverviewCatalog,
     performance: PerformanceCatalog,
@@ -419,7 +430,6 @@ impl UiCatalog {
     fn validate(&self, locale_name: &str) -> Result<()> {
         let header_labels = [
             ("header.title", self.header.title.as_str()),
-            ("header.tagline", self.header.tagline.as_str()),
             (
                 "header.language-pt-br-accessible",
                 self.header.language_pt_br_accessible.as_str(),
@@ -519,10 +529,15 @@ impl UiCatalog {
             ),
             ("navigation.storage", self.navigation.storage.as_str()),
             ("navigation.network", self.navigation.network.as_str()),
+            ("navigation.settings", self.navigation.settings.as_str()),
             (
                 "navigation.collection-continues",
                 self.navigation.collection_continues.as_str(),
             ),
+            ("settings.intro", self.settings.intro.as_str()),
+            ("settings.language", self.settings.language.as_str()),
+            ("settings.density", self.settings.density.as_str()),
+            ("settings.shortcut", self.settings.shortcut.as_str()),
             (
                 "navigation.keyboard-shortcut",
                 self.navigation.keyboard_shortcut.as_str(),
@@ -718,6 +733,7 @@ impl UiCatalog {
             ("storage.device", self.storage.device.as_str()),
             ("storage.read-iops", self.storage.read_iops.as_str()),
             ("storage.write-iops", self.storage.write_iops.as_str()),
+            ("storage.latency", self.storage.latency.as_str()),
             ("storage.busy", self.storage.busy.as_str()),
             ("network.interface", self.network.interface.as_str()),
             ("network.kind", self.network.kind.as_str()),
@@ -1098,7 +1114,6 @@ pub struct UiCatalogs {
 
 pub struct HeaderTexts<'a> {
     pub title: &'a str,
-    pub tagline: &'a str,
     pub language_pt_br_accessible: &'a str,
     pub language_en_us_accessible: &'a str,
     pub language_pt_br_short: &'a str,
@@ -1183,9 +1198,17 @@ pub struct NavigationTexts<'a> {
     pub performance: &'a str,
     pub storage: &'a str,
     pub network: &'a str,
+    pub settings: &'a str,
     pub collection_continues: &'a str,
     pub keyboard_shortcut: &'a str,
     pub keyboard_shortcut_accessible: &'a str,
+}
+
+pub struct SettingsTexts<'a> {
+    pub intro: &'a str,
+    pub language: &'a str,
+    pub density: &'a str,
+    pub shortcut: &'a str,
 }
 
 pub struct DensityTexts<'a> {
@@ -1492,6 +1515,7 @@ pub struct StorageTexts<'a> {
     pub device: &'a str,
     pub read_iops: &'a str,
     pub write_iops: &'a str,
+    pub latency: &'a str,
     pub busy: &'a str,
 }
 
@@ -1628,7 +1652,6 @@ impl UiCatalogs {
         let header = &self.catalog(locale).header;
         HeaderTexts {
             title: &header.title,
-            tagline: &header.tagline,
             language_pt_br_accessible: &header.language_pt_br_accessible,
             language_en_us_accessible: &header.language_en_us_accessible,
             language_pt_br_short: &header.language_pt_br_short,
@@ -1667,9 +1690,20 @@ impl UiCatalogs {
             performance: &navigation.performance,
             storage: &navigation.storage,
             network: &navigation.network,
+            settings: &navigation.settings,
             collection_continues: &navigation.collection_continues,
             keyboard_shortcut: &navigation.keyboard_shortcut,
             keyboard_shortcut_accessible: &navigation.keyboard_shortcut_accessible,
+        }
+    }
+
+    pub fn settings_texts(&self, locale: Locale) -> SettingsTexts<'_> {
+        let settings = &self.catalog(locale).settings;
+        SettingsTexts {
+            intro: &settings.intro,
+            language: &settings.language,
+            density: &settings.density,
+            shortcut: &settings.shortcut,
         }
     }
 
@@ -1807,6 +1841,7 @@ impl UiCatalogs {
             device: &storage.device,
             read_iops: &storage.read_iops,
             write_iops: &storage.write_iops,
+            latency: &storage.latency,
             busy: &storage.busy,
         }
     }
@@ -1999,13 +2034,12 @@ mod tests {
         let english = catalogs.header_texts(Locale::EnUs);
 
         assert_eq!(portuguese.title, "Monitor do Sistema");
-        assert_eq!(portuguese.tagline, "Visibilidade clara do seu computador");
         assert_eq!(portuguese.language_pt_br_accessible, "Português (Brasil)");
         assert_eq!(
             portuguese.language_en_us_accessible,
             "English (United States)"
         );
-        assert_eq!(portuguese.language_pt_br_short, "PT");
+        assert_eq!(portuguese.language_pt_br_short, "PT-BR");
         assert_eq!(portuguese.language_en_us_short, "EN");
         assert_eq!(portuguese.agent_active, "Agente ativo");
         assert_eq!(portuguese.agent_unavailable, "Agente indisponível");
@@ -2013,10 +2047,9 @@ mod tests {
         assert_eq!(portuguese.retry_connection, "Tentar conexão");
 
         assert_eq!(english.title, "System Monitor");
-        assert_eq!(english.tagline, "A clear view of your computer");
         assert_eq!(english.language_pt_br_accessible, "Português (Brasil)");
         assert_eq!(english.language_en_us_accessible, "English (United States)");
-        assert_eq!(english.language_pt_br_short, "PT");
+        assert_eq!(english.language_pt_br_short, "PT-BR");
         assert_eq!(english.language_en_us_short, "EN");
         assert_eq!(english.agent_active, "Agent active");
         assert_eq!(english.agent_unavailable, "Agent unavailable");
@@ -2133,13 +2166,14 @@ mod tests {
         let portuguese = catalogs.navigation_texts(Locale::PtBr);
         let english = catalogs.navigation_texts(Locale::EnUs);
 
-        assert_eq!(portuguese.section, "MONITORAMENTO");
+        assert_eq!(portuguese.section, "Monitoramento");
         assert_eq!(portuguese.accessible_label, "Navegação principal");
         assert_eq!(portuguese.overview, "Visão geral");
         assert_eq!(portuguese.processes, "Processos");
         assert_eq!(portuguese.performance, "Desempenho");
         assert_eq!(portuguese.storage, "Armazenamento");
         assert_eq!(portuguese.network, "Rede");
+        assert_eq!(portuguese.settings, "Configurações");
         assert_eq!(
             portuguese.collection_continues,
             "A coleta continua\ncom a janela fechada"
@@ -2153,13 +2187,27 @@ mod tests {
             "Atalho de teclado: Control mais um número de 1 a 5 alterna entre páginas"
         );
 
-        assert_eq!(english.section, "MONITORING");
+        assert_eq!(english.section, "Monitoring");
         assert_eq!(english.accessible_label, "Main navigation");
         assert_eq!(english.overview, "Overview");
         assert_eq!(english.processes, "Processes");
         assert_eq!(english.performance, "Performance");
         assert_eq!(english.storage, "Storage");
         assert_eq!(english.network, "Network");
+        assert_eq!(english.settings, "Settings");
+        let portuguese_settings = catalogs.settings_texts(Locale::PtBr);
+        let english_settings = catalogs.settings_texts(Locale::EnUs);
+        assert_eq!(
+            portuguese_settings.intro,
+            "Idioma da janela e espaçamento das listas."
+        );
+        assert_eq!(portuguese_settings.language, "Idioma");
+        assert_eq!(portuguese_settings.density, "Densidade");
+        assert_eq!(portuguese_settings.shortcut, "Atalho: Ctrl+, ou ⌘,");
+        assert_eq!(english_settings.intro, "Window language and list spacing.");
+        assert_eq!(english_settings.language, "Language");
+        assert_eq!(english_settings.density, "Density");
+        assert_eq!(english_settings.shortcut, "Shortcut: Ctrl+, or ⌘,");
         assert_eq!(
             english.collection_continues,
             "Collection continues\nwhen the window is closed"
@@ -2572,6 +2620,7 @@ mod tests {
         assert_eq!(portuguese_storage.device, "Dispositivo");
         assert_eq!(portuguese_storage.read_iops, "IOPS de leitura");
         assert_eq!(portuguese_storage.write_iops, "IOPS de gravação");
+        assert_eq!(portuguese_storage.latency, "Latência (ms)");
         assert_eq!(portuguese_storage.busy, "Ocupação");
 
         assert_eq!(english_storage.units, "Units");
@@ -2590,6 +2639,7 @@ mod tests {
         assert_eq!(english_storage.device, "Device");
         assert_eq!(english_storage.read_iops, "Read IOPS");
         assert_eq!(english_storage.write_iops, "Write IOPS");
+        assert_eq!(english_storage.latency, "R/W ms");
         assert_eq!(english_storage.busy, "Busy");
 
         assert_eq!(portuguese_network.interface, "Interface");

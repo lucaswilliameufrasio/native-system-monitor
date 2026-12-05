@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1A2538"/>
+      <stop offset="48%" stop-color="#0E1624"/>
+      <stop offset="100%" stop-color="#060A12"/>
+    </linearGradient>
+
+    <radialGradient id="ambient" cx="50%" cy="48%" r="48%">
+      <stop offset="0%" stop-color="#00E8FF" stop-opacity="0.24"/>
+      <stop offset="45%" stop-color="#0090D4" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#060A12" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="topSheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9AC4F4" stop-opacity="0.16"/>
+      <stop offset="22%" stop-color="#9AC4F4" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="pinV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A6BDD9"/>
+      <stop offset="50%" stop-color="#596E8D"/>
+      <stop offset="100%" stop-color="#2B394F"/>
+    </linearGradient>
+    <linearGradient id="pinVBot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2B394F"/>
+      <stop offset="48%" stop-color="#536885"/>
+      <stop offset="100%" stop-color="#89A2C2"/>
+    </linearGradient>
+    <linearGradient id="pinH" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#9BB4D2"/>
+      <stop offset="55%" stop-color="#526785"/>
+      <stop offset="100%" stop-color="#2B384E"/>
+    </linearGradient>
+    <linearGradient id="pinHRight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2B384E"/>
+      <stop offset="45%" stop-color="#526785"/>
+      <stop offset="100%" stop-color="#9BB4D2"/>
+    </linearGradient>
+
+    <linearGradient id="dieRimTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7693B8"/>
+      <stop offset="45%" stop-color="#384B68"/>
+      <stop offset="100%" stop-color="#1E2A3E"/>
+    </linearGradient>
+    <linearGradient id="dieRimBot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4A6284"/>
+      <stop offset="55%" stop-color="#25344B"/>
+      <stop offset="100%" stop-color="#141E2F"/>
+    </linearGradient>
+
+    <linearGradient id="plateTop" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#405576"/>
+      <stop offset="50%" stop-color="#27364F"/>
+      <stop offset="100%" stop-color="#182336"/>
+    </linearGradient>
+    <linearGradient id="plateBot" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#2E3F5B"/>
+      <stop offset="52%" stop-color="#1E2B40"/>
+      <stop offset="100%" stop-color="#131C2B"/>
+    </linearGradient>
+
+    <linearGradient id="trench" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#03070D"/>
+      <stop offset="100%" stop-color="#08111E"/>
+    </linearGradient>
+
+    <linearGradient id="pulseGrad" x1="0" y1="0.5" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#00BEFF"/>
+      <stop offset="35%" stop-color="#00F2FF"/>
+      <stop offset="55%" stop-color="#18FBA8"/>
+      <stop offset="100%" stop-color="#00CCFF"/>
+    </linearGradient>
+
+    <filter id="dieShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="#000000" flood-opacity="0.72"/>
+    </filter>
+
+    <filter id="pulseBloomWide" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+
+    <filter id="pulseBloomTight" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#ambient)"/>
+  <rect width="1024" height="1024" fill="url(#topSheen)"/>
+
+  <circle cx="512" cy="512" r="428" fill="none" stroke="#7EA4CE" stroke-width="1.5" opacity="0.11"/>
+  <g><line x1="192" y1="40" x2="192" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="192" y1="970" x2="192" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="192" x2="54" y2="192" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="192" x2="984" y2="192" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="256" y1="40" x2="256" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="256" y1="970" x2="256" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="256" x2="54" y2="256" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="256" x2="984" y2="256" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="320" y1="40" x2="320" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="320" y1="970" x2="320" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="320" x2="54" y2="320" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="320" x2="984" y2="320" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="384" y1="40" x2="384" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="384" y1="970" x2="384" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="384" x2="54" y2="384" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="384" x2="984" y2="384" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="448" y1="40" x2="448" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="448" y1="970" x2="448" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="448" x2="54" y2="448" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="448" x2="984" y2="448" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="512" y1="40" x2="512" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="512" y1="970" x2="512" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="512" x2="54" y2="512" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="512" x2="984" y2="512" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="576" y1="40" x2="576" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="576" y1="970" x2="576" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="576" x2="54" y2="576" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="576" x2="984" y2="576" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="640" y1="40" x2="640" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="640" y1="970" x2="640" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="640" x2="54" y2="640" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="640" x2="984" y2="640" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="704" y1="40" x2="704" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="704" y1="970" x2="704" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="704" x2="54" y2="704" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="704" x2="984" y2="704" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="768" y1="40" x2="768" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="768" y1="970" x2="768" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="768" x2="54" y2="768" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="768" x2="984" y2="768" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="832" y1="40" x2="832" y2="54" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="832" y1="970" x2="832" y2="984" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="40" y1="832" x2="54" y2="832" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/><line x1="970" y1="832" x2="984" y2="832" stroke="#7EA4CE" stroke-width="2" opacity="0.16"/></g>
+
+  <g filter="url(#dieShadow)">
+    <rect x="391.0" y="148.0" width="38" height="54" rx="9" fill="url(#pinV)"/><rect x="396.0" y="151.0" width="28" height="5" rx="2.5" fill="#CFE2F8" opacity="0.55"/><rect x="391.0" y="822.0" width="38" height="54" rx="9" fill="url(#pinVBot)"/><rect x="396.0" y="868.0" width="28" height="4" rx="2" fill="#B5CEE9" opacity="0.32"/><rect x="493.0" y="148.0" width="38" height="54" rx="9" fill="url(#pinV)"/><rect x="498.0" y="151.0" width="28" height="5" rx="2.5" fill="#CFE2F8" opacity="0.55"/><rect x="493.0" y="822.0" width="38" height="54" rx="9" fill="url(#pinVBot)"/><rect x="498.0" y="868.0" width="28" height="4" rx="2" fill="#B5CEE9" opacity="0.32"/><rect x="595.0" y="148.0" width="38" height="54" rx="9" fill="url(#pinV)"/><rect x="600.0" y="151.0" width="28" height="5" rx="2.5" fill="#CFE2F8" opacity="0.55"/><rect x="595.0" y="822.0" width="38" height="54" rx="9" fill="url(#pinVBot)"/><rect x="600.0" y="868.0" width="28" height="4" rx="2" fill="#B5CEE9" opacity="0.32"/><rect x="148.0" y="385.0" width="54" height="38" rx="9" fill="url(#pinH)"/><rect x="151.0" y="390.0" width="5" height="28" rx="2.5" fill="#CFE2F8" opacity="0.40"/><rect x="822.0" y="385.0" width="54" height="38" rx="9" fill="url(#pinHRight)"/><rect x="868.0" y="390.0" width="5" height="28" rx="2.5" fill="#CFE2F8" opacity="0.30"/><rect x="148.0" y="601.0" width="54" height="38" rx="9" fill="url(#pinH)"/><rect x="151.0" y="606.0" width="5" height="28" rx="2.5" fill="#CFE2F8" opacity="0.40"/><rect x="822.0" y="601.0" width="54" height="38" rx="9" fill="url(#pinHRight)"/><rect x="868.0" y="606.0" width="5" height="28" rx="2.5" fill="#CFE2F8" opacity="0.30"/>
+    <polygon points="352.000,192.000 672.000,192.000 832.000,352.000 832.000,672.000 672.000,832.000 352.000,832.000 192.000,672.000 192.000,352.000" fill="url(#trench)"/>
+  </g>
+
+  <g>
+    <polygon points="352.000,192.000 672.000,192.000 832.000,352.000 832.000,465.333 691.216,465.333 599.540,567.196 439.540,300.529 291.216,465.333 192.000,465.333 192.000,352.000" fill="url(#dieRimTop)"/>
+    <polygon points="192.000,558.667 332.784,558.667 424.460,456.804 584.460,723.471 732.784,558.667 832.000,558.667 832.000,672.000 672.000,832.000 352.000,832.000 192.000,672.000" fill="url(#dieRimBot)"/>
+
+    <polygon points="362.770,218.000 661.230,218.000 806.000,362.770 806.000,454.333 686.317,454.333 601.317,548.778 441.317,282.111 286.317,454.333 218.000,454.333 218.000,362.770" fill="url(#plateTop)"/>
+    <polygon points="218.000,569.667 337.683,569.667 422.683,475.222 582.683,741.889 737.683,569.667 806.000,569.667 806.000,661.230 661.230,806.000 362.770,806.000 218.000,661.230" fill="url(#plateBot)"/>
+
+    <polygon points="352.000,192.000 672.000,192.000 832.000,352.000 832.000,465.333 691.216,465.333 599.540,567.196 439.540,300.529 291.216,465.333 192.000,465.333 192.000,352.000" fill="none" stroke="#B5D4F7" stroke-width="3" opacity="0.34"/>
+    <polygon points="192.000,558.667 332.784,558.667 424.460,456.804 584.460,723.471 732.784,558.667 832.000,558.667 832.000,672.000 672.000,832.000 352.000,832.000 192.000,672.000" fill="none" stroke="#8FB4DF" stroke-width="2.5" opacity="0.22"/>
+    <polygon points="362.770,218.000 661.230,218.000 806.000,362.770 806.000,454.333 686.317,454.333 601.317,548.778 441.317,282.111 286.317,454.333 218.000,454.333 218.000,362.770" fill="none" stroke="#C0DCFA" stroke-width="2" opacity="0.22"/>
+    <polygon points="218.000,569.667 337.683,569.667 422.683,475.222 582.683,741.889 737.683,569.667 806.000,569.667 806.000,661.230 661.230,806.000 362.770,806.000 218.000,661.230" fill="none" stroke="#8EB3DE" stroke-width="2" opacity="0.14"/>
+  </g>
+
+  <path d="M 170.00 512.00 L 312.00 512.00 L 432.00 378.67 L 592.00 645.33 L 712.00 512.00 L 854.00 512.00" fill="none" stroke="url(#pulseGrad)" stroke-width="54" stroke-linecap="round" stroke-linejoin="round" opacity="0.34" filter="url(#pulseBloomWide)"/>
+  <path d="M 170.00 512.00 L 312.00 512.00 L 432.00 378.67 L 592.00 645.33 L 712.00 512.00 L 854.00 512.00" fill="none" stroke="url(#pulseGrad)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" opacity="0.68" filter="url(#pulseBloomTight)"/>
+  <path d="M 170.00 512.00 L 312.00 512.00 L 432.00 378.67 L 592.00 645.33 L 712.00 512.00 L 854.00 512.00" fill="none" stroke="url(#pulseGrad)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 170.00 512.00 L 312.00 512.00 L 432.00 378.67 L 592.00 645.33 L 712.00 512.00 L 854.00 512.00" fill="none" stroke="#EBFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" opacity="0.94"/>
+
+  <circle cx="170.0" cy="512" r="15" fill="#00CCFF" opacity="0.50" filter="url(#pulseBloomTight)"/>
+  <circle cx="170.0" cy="512" r="10" fill="#E0FFFF"/>
+  <circle cx="854.0" cy="512" r="15" fill="#00D8FF" opacity="0.50" filter="url(#pulseBloomTight)"/>
+  <circle cx="854.0" cy="512" r="10" fill="#E0FFFF"/>
+</svg>

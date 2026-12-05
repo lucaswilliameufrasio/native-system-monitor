@@ -7,7 +7,7 @@ use native_monitor_ipc::wire::{
     ProcessAction as WireProcessAction, ProcessActionResult as WireProcessActionResult,
     ProcessMetrics,
 };
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -1545,10 +1545,18 @@ fn main() -> Result<()> {
                                 window.set_gpu_status(SharedString::from(gpu_status));
                                 window.set_battery_value(SharedString::from(battery_value));
                                 window.set_battery_status(SharedString::from(battery_status));
+                                let cpu_chart_image =
+                                    render_telemetry_chart_image(&cpu_history, CPU_SERIES_RGB);
+                                let memory_chart_image = render_telemetry_chart_image(
+                                    &memory_history,
+                                    MEMORY_SERIES_RGB,
+                                );
                                 window.set_cpu_history(ModelRc::new(VecModel::from(cpu_history)));
                                 window.set_memory_history(ModelRc::new(VecModel::from(
                                     memory_history,
                                 )));
+                                window.set_cpu_chart_image(cpu_chart_image);
+                                window.set_memory_chart_image(memory_chart_image);
                                 window.set_cpu_history_accessible_summary(SharedString::from(
                                     cpu_history_accessible_summary,
                                 ));
@@ -1668,6 +1676,8 @@ fn main() -> Result<()> {
                                 window.set_battery_value(SharedString::from("—"));
                                 window.set_cpu_history(ModelRc::new(VecModel::from(Vec::new())));
                                 window.set_memory_history(ModelRc::new(VecModel::from(Vec::new())));
+                                window.set_cpu_chart_image(Image::default());
+                                window.set_memory_chart_image(Image::default());
                             }
                         }) {
                             debug!(%invoke_error, "could not update agent status");
@@ -2392,7 +2402,6 @@ fn initialize_logging() {
 fn apply_header_texts(window: &MainWindow, catalogs: &UiCatalogs, locale: Locale) {
     let header_texts = catalogs.header_texts(locale);
     window.set_header_title(SharedString::from(header_texts.title));
-    window.set_header_tagline(SharedString::from(header_texts.tagline));
     window.set_header_language_pt_br_accessible_label(SharedString::from(
         header_texts.language_pt_br_accessible,
     ));
@@ -2444,6 +2453,12 @@ fn apply_navigation_texts(window: &MainWindow, catalogs: &UiCatalogs, locale: Lo
     window.set_nav_performance_label(SharedString::from(navigation_texts.performance));
     window.set_nav_storage_label(SharedString::from(navigation_texts.storage));
     window.set_nav_network_label(SharedString::from(navigation_texts.network));
+    window.set_nav_settings_label(SharedString::from(navigation_texts.settings));
+    let settings_texts = catalogs.settings_texts(locale);
+    window.set_settings_intro_label(SharedString::from(settings_texts.intro));
+    window.set_settings_language_label(SharedString::from(settings_texts.language));
+    window.set_settings_density_label(SharedString::from(settings_texts.density));
+    window.set_settings_shortcut_label(SharedString::from(settings_texts.shortcut));
     window.set_nav_collection_continues_label(SharedString::from(
         navigation_texts.collection_continues,
     ));
@@ -2511,6 +2526,149 @@ fn apply_chart_history_labels(
     ));
 }
 
+const CPU_SERIES_RGB: [u8; 3] = [0x22, 0xD3, 0xEE];
+const MEMORY_SERIES_RGB: [u8; 3] = [0x22, 0xE3, 0xA0];
+const CHART_IMAGE_WIDTH: u32 = 720;
+const CHART_IMAGE_HEIGHT: u32 = 320;
+
+fn blend_rgba(dst: &mut Rgba8Pixel, rgb: [u8; 3], alpha_f: f32) {
+    let clamped_alpha = alpha_f.clamp(0.0, 1.0);
+    if clamped_alpha <= 0.001 {
+        return;
+    }
+    let src_a = clamped_alpha;
+    let dst_a = f32::from(dst.a) / 255.0;
+    let out_a = src_a + dst_a * (1.0 - src_a);
+    if out_a <= 0.0001 {
+        return;
+    }
+    let blend_channel = |src_c: u8, dst_c: u8| -> u8 {
+        let value = (f32::from(src_c) * src_a + f32::from(dst_c) * dst_a * (1.0 - src_a)) / out_a;
+        value.round().clamp(0.0, 255.0) as u8
+    };
+    dst.r = blend_channel(rgb[0], dst.r);
+    dst.g = blend_channel(rgb[1], dst.g);
+    dst.b = blend_channel(rgb[2], dst.b);
+    dst.a = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+}
+
+fn render_telemetry_chart_image(points: &[f32], rgb: [u8; 3]) -> Image {
+    if points.is_empty() {
+        return Image::default();
+    }
+
+    let width = CHART_IMAGE_WIDTH as usize;
+    let height = CHART_IMAGE_HEIGHT as usize;
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(CHART_IMAGE_WIDTH, CHART_IMAGE_HEIGHT);
+    let pixels = buffer.make_mut_slice();
+
+    let pad_top = 18.0_f32;
+    let pad_bottom = 14.0_f32;
+    let pad_right = 14.0_f32;
+    let usable_h = (height as f32) - pad_top - pad_bottom;
+    let usable_w = (width as f32) - pad_right;
+
+    // Subtle horizontal dotted guide lines at 25%, 50%, 75% (Vercel Observability style)
+    let guide_rgb = [0x74_u8, 0x88, 0xA6];
+    for fraction in [0.25_f32, 0.50, 0.75] {
+        let y = (pad_top + usable_h * fraction).round() as usize;
+        if y < height {
+            for x in 0..width {
+                if (x / 4) % 2 == 0 {
+                    blend_rgba(&mut pixels[y * width + x], guide_rgb, 0.16);
+                }
+            }
+        }
+    }
+
+    // Evaluate smooth curve y(x) across full plot width
+    let count = points.len();
+    let sample_y = |x_pos: f32| -> f32 {
+        let pct = if count == 1 {
+            points[0]
+        } else {
+            let t = (x_pos / usable_w).clamp(0.0, 1.0) * ((count - 1) as f32);
+            let idx = (t.floor() as usize).min(count - 2);
+            let local_t = t - (idx as f32);
+            // Smoothstep interpolation between adjacent samples for clean calm curves
+            let smooth_t = local_t * local_t * (3.0 - 2.0 * local_t);
+            let p0 = points[idx].clamp(0.0, 100.0);
+            let p1 = points[idx + 1].clamp(0.0, 100.0);
+            p0 + (p1 - p0) * smooth_t
+        };
+        pad_top + usable_h * (1.0 - pct.clamp(0.0, 100.0) / 100.0)
+    };
+
+    let plot_width = (usable_w.round() as usize).min(width);
+    let mut curve_y = vec![0.0_f32; plot_width];
+    for (x, slot) in curve_y.iter_mut().enumerate() {
+        *slot = sample_y(x as f32);
+    }
+
+    // 1. Subtle vertical translucent gradient area beneath the curve
+    let bottom_y = pad_top + usable_h;
+    for (x, &cy) in curve_y.iter().enumerate() {
+        let start_y = (cy.floor().max(0.0) as usize).min(height);
+        let end_y = (bottom_y.ceil().max(0.0) as usize).min(height);
+        let span = (bottom_y - cy).max(1.0);
+        for y in start_y..end_y {
+            let progress = ((y as f32 - cy) / span).clamp(0.0, 1.0);
+            let fade = (1.0 - progress) * (1.0 - progress);
+            let area_alpha = 0.24 * fade;
+            blend_rgba(&mut pixels[y * width + x], rgb, area_alpha);
+        }
+    }
+
+    // 2. Anti-aliased crisp telemetry stroke (normal-corrected for steep slopes)
+    let half_thickness = 1.9_f32;
+    for x in 0..plot_width {
+        let cy = curve_y[x];
+        let slope = if x > 0 && x + 1 < plot_width {
+            (curve_y[x + 1] - curve_y[x - 1]) * 0.5
+        } else {
+            0.0
+        };
+        let norm_factor = (1.0 + slope * slope).sqrt();
+        let vertical_radius = (half_thickness + 1.2) * norm_factor;
+        let min_y = ((cy - vertical_radius).floor().max(0.0) as usize).min(height);
+        let max_y = ((cy + vertical_radius).ceil().max(0.0) as usize).min(height);
+        for y in min_y..max_y {
+            let perp_dist = (y as f32 - cy).abs() / norm_factor;
+            if perp_dist < half_thickness + 1.0 {
+                let coverage = ((half_thickness + 0.5) - perp_dist).clamp(0.0, 1.0);
+                blend_rgba(&mut pixels[y * width + x], rgb, coverage);
+            }
+        }
+    }
+
+    // 3. Live luminous endpoint dot on the rightmost sample
+    if let Some(&last_y) = curve_y.last() {
+        let cx = (plot_width.saturating_sub(1)) as f32;
+        let cy = last_y;
+        let halo_r = 11.0_f32;
+        let core_r = 4.6_f32;
+        let min_x = ((cx - halo_r).floor().max(0.0) as usize).min(width);
+        let max_x = ((cx + halo_r).ceil().max(0.0) as usize).min(width);
+        let min_y = ((cy - halo_r).floor().max(0.0) as usize).min(height);
+        let max_y = ((cy + halo_r).ceil().max(0.0) as usize).min(height);
+        for y in min_y..max_y {
+            for x in min_x..max_x {
+                let dist = ((x as f32 - cx).powi(2) + (y as f32 - cy).powi(2)).sqrt();
+                if dist < halo_r {
+                    let halo = (1.0 - dist / halo_r).powi(2) * 0.42;
+                    blend_rgba(&mut pixels[y * width + x], rgb, halo);
+                }
+                if dist < core_r + 0.8 {
+                    let core = ((core_r + 0.4) - dist).clamp(0.0, 1.0);
+                    blend_rgba(&mut pixels[y * width + x], [0xF1, 0xF5, 0xFA], core);
+                }
+            }
+        }
+    }
+
+    Image::from_rgba8(buffer)
+}
+
 fn apply_chart_ui_state(
     window: &MainWindow,
     catalogs: &UiCatalogs,
@@ -2524,6 +2682,14 @@ fn apply_chart_ui_state(
         state.cpu_range,
         state.memory_range,
     );
+    window.set_cpu_chart_image(render_telemetry_chart_image(
+        &state.cpu_values,
+        CPU_SERIES_RGB,
+    ));
+    window.set_memory_chart_image(render_telemetry_chart_image(
+        &state.memory_values,
+        MEMORY_SERIES_RGB,
+    ));
     window.set_cpu_history_accessible_summary(SharedString::from(chart_accessible_summary(
         ChartMetric::Cpu,
         &state.cpu_values,
@@ -2553,6 +2719,7 @@ fn apply_storage_texts(window: &MainWindow, catalogs: &UiCatalogs, locale: Local
     window.set_storage_device_label(SharedString::from(storage_texts.device));
     window.set_storage_read_iops_label(SharedString::from(storage_texts.read_iops));
     window.set_storage_write_iops_label(SharedString::from(storage_texts.write_iops));
+    window.set_storage_latency_label(SharedString::from(storage_texts.latency));
     window.set_storage_busy_label(SharedString::from(storage_texts.busy));
 }
 
@@ -3120,6 +3287,280 @@ mod tests {
             bounded_chart_max <= Duration::from_millis(250),
             "rendering the production-bounded chart exceeded the 250 ms freeze guardrail"
         );
+    }
+
+    #[test]
+    #[ignore = "manual visual QA screenshot capture; set NSM_CAPTURE_DIR"]
+    fn capture_visual_qa_screenshots() {
+        use crate::{
+            BlockDeviceRow, CPU_SERIES_RGB, MEMORY_SERIES_RGB, ProcessTreeRow, VolumeRow,
+            render_telemetry_chart_image,
+        };
+        use std::io::Write;
+        use std::path::PathBuf;
+
+        let _guard = UI_TEST_LOCK.lock().expect("lock visual QA capture");
+        let output_dir = PathBuf::from(
+            std::env::var("NSM_CAPTURE_DIR")
+                .expect("set NSM_CAPTURE_DIR to capture visual QA screenshots"),
+        );
+        std::fs::create_dir_all(&output_dir).expect("create NSM_CAPTURE_DIR");
+
+        let _ =
+            slint::platform::set_platform(Box::new(i_slint_backend_testing::TestingBackend::new(
+                i_slint_backend_testing::TestingBackendOptions {
+                    renderer_name: Some(SharedString::from("software")),
+                    ..Default::default()
+                },
+            )));
+
+        let write_ppm = |window: &MainWindow, name: &str| {
+            let buffer = window
+                .window()
+                .take_snapshot()
+                .expect("take software snapshot");
+            let width = buffer.width();
+            let height = buffer.height();
+            let mut bytes = Vec::with_capacity((width * height * 3) as usize + 32);
+            write!(&mut bytes, "P6\n{width} {height}\n255\n").expect("write ppm header");
+            for pixel in buffer.as_slice() {
+                bytes.push(pixel.r);
+                bytes.push(pixel.g);
+                bytes.push(pixel.b);
+            }
+            std::fs::write(output_dir.join(format!("{name}.ppm")), bytes)
+                .expect("write snapshot ppm");
+        };
+
+        let window = MainWindow::new().expect("create QA window");
+        let catalogs = UiCatalogs::load().expect("load UI catalogs");
+        let locale = Locale::PtBr;
+        window
+            .window()
+            .set_size(slint::PhysicalSize::new(1_120, 720));
+        window.show().expect("show QA window");
+        window.set_language(UiLanguage::PtBr);
+        window.set_byte_unit_system(UiByteUnitSystem::Iec);
+        window.set_density(UiDensity::Comfortable);
+        apply_header_texts(&window, &catalogs, locale);
+        apply_navigation_texts(&window, &catalogs, locale);
+        apply_density_texts(&window, &catalogs, locale);
+        apply_overview_texts(&window, &catalogs, locale);
+        apply_performance_texts(&window, &catalogs, locale);
+        apply_chart_texts(&window, &catalogs, locale);
+        apply_storage_texts(&window, &catalogs, locale);
+        apply_network_texts(&window, &catalogs, locale);
+        apply_process_texts(&window, &catalogs, locale);
+        apply_initial_metric_statuses(&window, &catalogs, locale);
+
+        // 1. Disconnected / warming empty state on Overview
+        window.set_agent_connected(false);
+        window.set_agent_startup_configured(false);
+        window.set_slowdown_sentence(SharedString::from(
+            "Aguardando primeira amostra do agente local.",
+        ));
+        window.set_sample_age(SharedString::from("Sem amostras ainda"));
+        window.set_active_page(MainPage::Overview);
+        write_ppm(&window, "overview-empty-1120x720");
+
+        // 2. Populated live telemetry state
+        window.set_agent_connected(true);
+        window.set_agent_startup_configured(true);
+        window.set_slowdown_sentence(SharedString::from(
+            "O processo rust-analyzer está usando 38,4% da CPU nos últimos 2 minutos.",
+        ));
+        window.set_sample_age(SharedString::from("Atualizado há 1 s"));
+        window.set_cpu_value(SharedString::from("42,6%"));
+        window.set_cpu_status(SharedString::from("10 núcleos ativos · carga moderada"));
+        window.set_memory_value(SharedString::from("11,4 GiB"));
+        window.set_memory_status(SharedString::from("71,3% de 16,0 GiB usados"));
+        window.set_swap_value(SharedString::from("512 MiB"));
+        window.set_swap_status(SharedString::from("25,0% de 2,0 GiB em uso"));
+        window.set_process_count(SharedString::from("418"));
+        window.set_process_count_detail(SharedString::from("3 processos acima de 5% de CPU"));
+        window.set_battery_value(SharedString::from("84%"));
+        window.set_battery_status(SharedString::from("Na tomada · 18,4 W"));
+        window.set_volume_count(SharedString::from("2 volumes"));
+        window.set_network_interface_count(SharedString::from("3 interfaces"));
+        window.set_cpu_history_start_label(SharedString::from("há 5 min"));
+        window.set_memory_history_start_label(SharedString::from("há 5 min"));
+
+        let cpu_series: Vec<f32> = (0..60)
+            .map(|index| {
+                let x = index as f32 * 0.22;
+                (28.0 + 18.0 * x.sin() + 11.0 * (x * 1.9).cos() + (index as f32 * 0.25))
+                    .clamp(6.0, 94.0)
+            })
+            .collect();
+        let memory_series: Vec<f32> = (0..60)
+            .map(|index| {
+                (64.0 + (index as f32 * 0.14) + ((index % 7) as f32 * 0.4)).clamp(10.0, 92.0)
+            })
+            .collect();
+        window.set_cpu_chart_image(render_telemetry_chart_image(&cpu_series, CPU_SERIES_RGB));
+        window.set_memory_chart_image(render_telemetry_chart_image(
+            &memory_series,
+            MEMORY_SERIES_RGB,
+        ));
+        window.set_cpu_history(ModelRc::new(VecModel::from(cpu_series)));
+        window.set_memory_history(ModelRc::new(VecModel::from(memory_series)));
+
+        window.set_processes(ModelRc::new(VecModel::from(vec![
+            ProcessRow {
+                key: SharedString::from("1842:1700000100"),
+                name: SharedString::from("rust-analyzer"),
+                pid: SharedString::from("1842"),
+                parent_pid: SharedString::from("1401"),
+                started: SharedString::from("há 14 min"),
+                cpu: SharedString::from("38,4%"),
+                memory: SharedString::from("2,14"),
+                memory_unit: SharedString::from("GiB"),
+                memory_percent: SharedString::from("13,4%"),
+            },
+            ProcessRow {
+                key: SharedString::from("912:1700000050"),
+                name: SharedString::from("WindowServer"),
+                pid: SharedString::from("912"),
+                parent_pid: SharedString::from("1"),
+                started: SharedString::from("há 4 h"),
+                cpu: SharedString::from("9,2%"),
+                memory: SharedString::from("842"),
+                memory_unit: SharedString::from("MiB"),
+                memory_percent: SharedString::from("5,1%"),
+            },
+            ProcessRow {
+                key: SharedString::from("2409:1700000220"),
+                name: SharedString::from("cargo"),
+                pid: SharedString::from("2409"),
+                parent_pid: SharedString::from("1401"),
+                started: SharedString::from("há 2 min"),
+                cpu: SharedString::from("6,8%"),
+                memory: SharedString::from("612"),
+                memory_unit: SharedString::from("MiB"),
+                memory_percent: SharedString::from("3,7%"),
+            },
+            ProcessRow {
+                key: SharedString::from("604:1700000010"),
+                name: SharedString::from("mds_stores"),
+                pid: SharedString::from("604"),
+                parent_pid: SharedString::from("1"),
+                started: SharedString::from("há 4 h"),
+                cpu: SharedString::from("2,1%"),
+                memory: SharedString::from("390"),
+                memory_unit: SharedString::from("MiB"),
+                memory_percent: SharedString::from("2,4%"),
+            },
+        ])));
+        window.set_has_selected_process(true);
+        window.set_selected_process_key(SharedString::from("1842:1700000100"));
+        window.set_selected_process_name(SharedString::from("rust-analyzer"));
+        window.set_selected_process_pid(SharedString::from("1842"));
+        window.set_selected_process_parent_pid(SharedString::from("1401"));
+        window.set_selected_process_started(SharedString::from("há 14 min"));
+        window.set_selected_process_cpu(SharedString::from("38,4%"));
+        window.set_selected_process_memory(SharedString::from("2,14"));
+        window.set_selected_process_memory_unit(SharedString::from("GiB"));
+        window.set_selected_process_memory_percent(SharedString::from("13,4%"));
+        window.set_process_tree(ModelRc::new(VecModel::from(vec![
+            ProcessTreeRow {
+                label: SharedString::from("zed (PID 1401)"),
+                depth: 0,
+            },
+            ProcessTreeRow {
+                label: SharedString::from("rust-analyzer (PID 1842)"),
+                depth: 1,
+            },
+            ProcessTreeRow {
+                label: SharedString::from("rust-analyzer-proc-macro-srv (PID 1859)"),
+                depth: 2,
+            },
+        ])));
+
+        let core_values = [68.0_f32, 54.0, 48.0, 41.0, 35.0, 29.0, 22.0, 18.0];
+        let core_rows: Vec<CpuCoreRow> = core_values
+            .iter()
+            .enumerate()
+            .map(|(idx, pct)| CpuCoreRow {
+                name: SharedString::from(format!("CPU {}", idx + 1)),
+                usage: SharedString::from(format!("{pct:.1}%")),
+                fraction: *pct / 100.0,
+            })
+            .collect();
+        window.set_cpu_cores(ModelRc::new(VecModel::from(core_rows)));
+        window.set_gpus(ModelRc::new(VecModel::from(vec![GpuRow {
+            name: SharedString::from("Apple M3 Pro (18-Core GPU)"),
+            utilization: SharedString::from("24,0%"),
+            memory: SharedString::from("3,2 GiB / 16,0 GiB"),
+            temperature: SharedString::from("51 °C"),
+            clocks: SharedString::from("1 120 MHz"),
+            power: SharedString::from("6,4 W"),
+        }])));
+        window.set_volumes(ModelRc::new(VecModel::from(vec![
+            VolumeRow {
+                mount_point: SharedString::from("/"),
+                file_system: SharedString::from("APFS"),
+                total: SharedString::from("460,4 GiB"),
+                available: SharedString::from("148,2 GiB"),
+                read_rate: SharedString::from("18,4 MiB/s"),
+                write_rate: SharedString::from("6,2 MiB/s"),
+            },
+            VolumeRow {
+                mount_point: SharedString::from("/Volumes/oi"),
+                file_system: SharedString::from("APFS"),
+                total: SharedString::from("931,5 GiB"),
+                available: SharedString::from("412,0 GiB"),
+                read_rate: SharedString::from("4,1 MiB/s"),
+                write_rate: SharedString::from("1,8 MiB/s"),
+            },
+        ])));
+        window.set_block_devices(ModelRc::new(VecModel::from(vec![BlockDeviceRow {
+            name: SharedString::from("disk0 (NVMe)"),
+            read_rate: SharedString::from("22,5 MiB/s"),
+            write_rate: SharedString::from("8,0 MiB/s"),
+            read_iops: SharedString::from("412 IOPS"),
+            write_iops: SharedString::from("148 IOPS"),
+            read_latency: SharedString::from("0,42 ms"),
+            write_latency: SharedString::from("0,68 ms"),
+            busy: SharedString::from("11,2%"),
+        }])));
+        window.set_network_interfaces(ModelRc::new(VecModel::from(vec![
+            NetworkInterfaceRow {
+                name: SharedString::from("en0"),
+                kind: SharedString::from("Wi-Fi"),
+                received: SharedString::from("4,82 MiB/s"),
+                transmitted: SharedString::from("640 KiB/s"),
+            },
+            NetworkInterfaceRow {
+                name: SharedString::from("lo0"),
+                kind: SharedString::from("Loopback"),
+                received: SharedString::from("128 KiB/s"),
+                transmitted: SharedString::from("128 KiB/s"),
+            },
+        ])));
+
+        // Capture all 6 pages at default 1120x720
+        let pages = [
+            (MainPage::Overview, "overview-1120x720"),
+            (MainPage::Processes, "processes-1120x720"),
+            (MainPage::Performance, "performance-1120x720"),
+            (MainPage::Storage, "storage-1120x720"),
+            (MainPage::Network, "network-1120x720"),
+            (MainPage::Settings, "settings-1120x720"),
+        ];
+        for (page, filename) in pages {
+            window.set_active_page(page);
+            write_ppm(&window, filename);
+        }
+
+        // Minimum size (900x600) and wide canvas (1600x900) on Overview
+        window.set_active_page(MainPage::Overview);
+        window.window().set_size(slint::PhysicalSize::new(900, 600));
+        write_ppm(&window, "overview-900x600");
+
+        window
+            .window()
+            .set_size(slint::PhysicalSize::new(1_600, 900));
+        write_ppm(&window, "overview-1600x900");
     }
 
     #[test]
@@ -3821,6 +4262,12 @@ mod tests {
             let sample_captured_at_for_locale =
                 Arc::new(AtomicU64::new(unix_time_ms().saturating_sub(74_040_000)));
             apply_header_texts(&window, &ui_catalogs, Locale::PtBr);
+            assert_eq!(
+                ElementHandle::find_by_element_id(&window, "MainWindow::language_pt_br").count(),
+                0,
+                "language stays off the overview until settings is open"
+            );
+            window.set_active_page(MainPage::Settings);
             assert!(
                 ElementHandle::find_by_accessible_label(&window, "Português (Brasil)")
                     .next()
@@ -3831,6 +4278,7 @@ mod tests {
                     .next()
                     .is_some()
             );
+            window.set_active_page(MainPage::Overview);
             window.set_sample_age(SharedString::from(sample_age_status_text(
                 SampleAgeState::SampleAvailable,
                 sample_captured_at_for_locale.load(Ordering::Acquire),
@@ -4080,6 +4528,7 @@ mod tests {
                 "Desempenho",
                 "Armazenamento",
                 "Rede",
+                "Configurações",
             ] {
                 let mut navigation_items = ElementHandle::find_by_accessible_label(&window, label);
                 assert!(
@@ -4091,6 +4540,7 @@ mod tests {
                 ElementHandle::find_by_accessible_label(&window, "Visão geral").count() >= 2,
                 "the Portuguese overview title must appear in both navigation and page content"
             );
+            window.set_active_page(MainPage::Settings);
             let mut portuguese_comfortable_density =
                 ElementHandle::find_by_element_id(&window, "MainWindow::density_comfortable");
             assert_eq!(
@@ -4113,6 +4563,7 @@ mod tests {
                     .as_str(),
                 "Densidade compacta"
             );
+            window.set_active_page(MainPage::Overview);
             let mut portuguese_shortcuts = ElementHandle::find_by_accessible_label(
                 &window,
                 "Atalho de teclado: Control mais um número de 1 a 5 alterna entre páginas",
@@ -4146,6 +4597,7 @@ mod tests {
                     .is_some()
             );
 
+            window.set_active_page(MainPage::Settings);
             let mut english_selectors =
                 ElementHandle::find_by_element_id(&window, "MainWindow::language_en_us");
             english_selectors
@@ -4163,6 +4615,7 @@ mod tests {
                     .next()
                     .is_some()
             );
+            window.set_active_page(MainPage::Overview);
             let mut english_header_titles =
                 ElementHandle::find_by_accessible_label(&window, "System Monitor");
             assert!(english_header_titles.next().is_some());
@@ -4422,6 +4875,7 @@ mod tests {
                 ElementHandle::find_by_accessible_label(&window, "No processes match the filter.");
             assert!(english_empty_messages.next().is_some());
             window.set_agent_connected(false);
+            window.set_active_page(MainPage::Settings);
             let mut english_comfortable_density =
                 ElementHandle::find_by_element_id(&window, "MainWindow::density_comfortable");
             assert_eq!(
@@ -4453,7 +4907,14 @@ mod tests {
                     .accessible_role(),
                 Some(i_slint_backend_testing::AccessibleRole::TabList)
             );
-            for label in ["Overview", "Processes", "Performance", "Storage", "Network"] {
+            for label in [
+                "Overview",
+                "Processes",
+                "Performance",
+                "Storage",
+                "Network",
+                "Settings",
+            ] {
                 let mut navigation_items = ElementHandle::find_by_accessible_label(&window, label);
                 assert!(
                     navigation_items.next().is_some(),
@@ -4466,6 +4927,7 @@ mod tests {
                 (MainPage::Performance, "Performance"),
                 (MainPage::Storage, "Storage"),
                 (MainPage::Network, "Network"),
+                (MainPage::Settings, "Settings"),
             ] {
                 window.set_active_page(page);
                 assert!(
@@ -4624,6 +5086,7 @@ mod tests {
                 .is_some()
             );
 
+            window.set_active_page(MainPage::Settings);
             let mut portuguese_selectors =
                 ElementHandle::find_by_element_id(&window, "MainWindow::language_pt_br");
             portuguese_selectors
@@ -4782,6 +5245,7 @@ mod tests {
                     .next()
                     .is_some()
             );
+            window.set_active_page(MainPage::Settings);
             let mut disconnected_english_selector =
                 ElementHandle::find_by_element_id(&window, "MainWindow::language_en_us");
             disconnected_english_selector
@@ -4789,6 +5253,7 @@ mod tests {
                 .expect("find English selector for disconnected state")
                 .single_click(PointerEventButton::Left)
                 .await;
+            window.set_active_page(MainPage::Overview);
             assert!(
                 ElementHandle::find_by_accessible_label(&window, "Agent disconnected")
                     .next()
@@ -4817,6 +5282,7 @@ mod tests {
                     .next()
                     .is_some()
             );
+            window.set_active_page(MainPage::Settings);
             let mut disconnected_portuguese_selector =
                 ElementHandle::find_by_element_id(&window, "MainWindow::language_pt_br");
             disconnected_portuguese_selector
@@ -4824,6 +5290,7 @@ mod tests {
                 .expect("find Portuguese selector for disconnected state")
                 .single_click(PointerEventButton::Left)
                 .await;
+            window.set_active_page(MainPage::Network);
             assert!(
                 ElementHandle::find_by_accessible_label(
                     &window,
@@ -4852,7 +5319,7 @@ mod tests {
             window.set_agent_connected(true);
             sample_age_state_for_locale
                 .store(SampleAgeState::SampleAvailable.code(), Ordering::Release);
-            window.set_active_page(MainPage::Overview);
+            window.set_active_page(MainPage::Settings);
             let mut visible_chart_english_selector =
                 ElementHandle::find_by_element_id(&window, "MainWindow::language_en_us");
             visible_chart_english_selector
@@ -4860,10 +5327,12 @@ mod tests {
                 .expect("find English selector while charts are visible")
                 .single_click(PointerEventButton::Left)
                 .await;
+            window.set_active_page(MainPage::Overview);
             assert_eq!(
                 ElementHandle::find_by_accessible_label(&window, "start").count(),
                 2
             );
+            window.set_active_page(MainPage::Settings);
             let mut visible_chart_portuguese_selector =
                 ElementHandle::find_by_element_id(&window, "MainWindow::language_pt_br");
             visible_chart_portuguese_selector
@@ -4871,6 +5340,7 @@ mod tests {
                 .expect("find Portuguese selector while charts are visible")
                 .single_click(PointerEventButton::Left)
                 .await;
+            window.set_active_page(MainPage::Overview);
             assert_eq!(
                 ElementHandle::find_by_accessible_label(&window, "agora").count(),
                 2
@@ -4958,6 +5428,7 @@ mod tests {
             );
             assert!(portuguese_empty_messages.next().is_some());
             window.set_agent_connected(false);
+            window.set_active_page(MainPage::Settings);
             let mut restored_portuguese_comfortable_density =
                 ElementHandle::find_by_element_id(&window, "MainWindow::density_comfortable");
             assert_eq!(
@@ -4975,6 +5446,7 @@ mod tests {
                 (MainPage::Performance, "Desempenho"),
                 (MainPage::Storage, "Armazenamento"),
                 (MainPage::Network, "Rede"),
+                (MainPage::Settings, "Configurações"),
             ] {
                 window.set_active_page(page);
                 assert!(
@@ -5296,12 +5768,8 @@ mod tests {
                 move |command| process_action_commands.borrow_mut().push(command.to_string())
             });
 
-            let mut targets =
-                ElementHandle::find_by_element_id(&window, "MainWindow::process_row_hit_target");
-            let target = targets.next().expect("find the process row hit target");
-            assert!(targets.next().is_none());
-
             assert_eq!(window.get_density(), UiDensity::Comfortable);
+            window.set_active_page(MainPage::Settings);
             let mut compact_choices =
                 ElementHandle::find_by_element_id(&window, "MainWindow::density_compact");
             let compact_choice = compact_choices
@@ -5339,6 +5807,18 @@ mod tests {
                 DensityPreference::Comfortable
             );
 
+            window.set_active_page(MainPage::Processes);
+            let mut process_rows = ElementHandle::find_by_accessible_label(
+                &window,
+                "fixture-worker, PID 42, CPU 1,0%, memória 4,0 MiB",
+            );
+            let process_row = process_rows
+                .next()
+                .expect("find the accessible process row after leaving settings");
+            let mut targets =
+                ElementHandle::find_by_element_id(&window, "MainWindow::process_row_hit_target");
+            let target = targets.next().expect("find the process row hit target");
+            assert!(targets.next().is_none());
             target.single_click(PointerEventButton::Left).await;
 
             assert_eq!(process_row.accessible_item_selected(), Some(true));
@@ -5460,11 +5940,11 @@ mod tests {
             dispatch_key(slint::platform::Key::LeftArrow);
             assert_eq!(window.get_active_page(), MainPage::Overview);
             dispatch_key(slint::platform::Key::UpArrow);
-            assert_eq!(window.get_active_page(), MainPage::Network);
+            assert_eq!(window.get_active_page(), MainPage::Settings);
             dispatch_key(slint::platform::Key::Home);
             assert_eq!(window.get_active_page(), MainPage::Overview);
             dispatch_key(slint::platform::Key::End);
-            assert_eq!(window.get_active_page(), MainPage::Network);
+            assert_eq!(window.get_active_page(), MainPage::Settings);
 
             dispatch_key(slint::platform::Key::Home);
             window.set_active_page(MainPage::Network);
@@ -5514,6 +5994,24 @@ mod tests {
                 ElementHandle::find_by_accessible_label(&window, "enp-test, Desconhecido");
             assert!(unknown_rows.next().is_some());
 
+            window.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                text: slint::platform::Key::Control.into(),
+            });
+            window.window().dispatch_event(slint::platform::WindowEvent::KeyPressed {
+                text: ",".into(),
+            });
+            window.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {
+                text: ",".into(),
+            });
+            window.window().dispatch_event(slint::platform::WindowEvent::KeyReleased {
+                text: slint::platform::Key::Control.into(),
+            });
+            assert_eq!(
+                window.get_active_page(),
+                MainPage::Settings,
+                "Control+, opens settings"
+            );
+
             dispatch_shortcut("3");
             assert_eq!(window.get_active_page(), MainPage::Performance);
             window.set_gpu_status(SharedString::from(gpu_status_label(
@@ -5538,6 +6036,7 @@ mod tests {
             dispatch_shortcut("2");
             assert_eq!(window.get_active_page(), MainPage::Processes);
 
+            window.set_active_page(MainPage::Settings);
             let mut language_selectors =
                 ElementHandle::find_by_element_id(&window, "MainWindow::language_en_us");
             language_selectors

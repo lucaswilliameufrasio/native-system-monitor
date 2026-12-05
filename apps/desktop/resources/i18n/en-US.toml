@@ -1,9 +1,8 @@
 [header]
 title = "System Monitor"
-tagline = "A clear view of your computer"
 language-pt-br-accessible = "Português (Brasil)"
 language-en-us-accessible = "English (United States)"
-language-pt-br-short = "PT"
+language-pt-br-short = "PT-BR"
 language-en-us-short = "EN"
 agent-active = "Agent active"
 agent-unavailable = "Agent unavailable"
@@ -30,16 +29,23 @@ startup-launch-agent = "user LaunchAgent"
 startup-windows-logon-task = "user logon task"
 
 [navigation]
-section = "MONITORING"
+section = "Monitoring"
 accessible-label = "Main navigation"
 overview = "Overview"
 processes = "Processes"
 performance = "Performance"
 storage = "Storage"
 network = "Network"
+settings = "Settings"
 collection-continues = "Collection continues\nwhen the window is closed"
 keyboard-shortcut = "Ctrl+1–5: switch pages"
 keyboard-shortcut-accessible = "Keyboard shortcut: Press Control and a number from 1 to 5 to switch pages"
+
+[settings]
+intro = "Window language and list spacing."
+language = "Language"
+density = "Density"
+shortcut = "Shortcut: Ctrl+, or ⌘,"
 
 [density]
 comfortable = "Comfortable"
@@ -137,6 +143,7 @@ block-activity = "Block device activity (Linux)"
 device = "Device"
 read-iops = "Read IOPS"
 write-iops = "Write IOPS"
+latency = "R/W ms"
 busy = "Busy"
 
 [network]

@@ -1,0 +1,106 @@
+{
+  "exact_grid": true,
+  "require_viewbox": true,
+  "forbid_text": true,
+  "forbid_images": true,
+  "claims": [
+    {
+      "kind": "rotation",
+      "cx": 512,
+      "cy": 512,
+      "order": 4,
+      "points": [
+        [
+          320,
+          128
+        ],
+        [
+          896,
+          320
+        ],
+        [
+          704,
+          896
+        ],
+        [
+          128,
+          704
+        ]
+      ]
+    },
+    {
+      "kind": "rotation",
+      "cx": 512,
+      "cy": 512,
+      "order": 4,
+      "points": [
+        [
+          704,
+          128
+        ],
+        [
+          896,
+          704
+        ],
+        [
+          320,
+          896
+        ],
+        [
+          128,
+          320
+        ]
+      ]
+    },
+    {
+      "kind": "rotation",
+      "cx": 512,
+      "cy": 512,
+      "order": 2,
+      "points": [
+        [
+          416,
+          352
+        ],
+        [
+          608,
+          672
+        ]
+      ]
+    },
+    {
+      "kind": "rotation",
+      "cx": 512,
+      "cy": 512,
+      "order": 2,
+      "points": [
+        [
+          272,
+          512
+        ],
+        [
+          752,
+          512
+        ]
+      ]
+    },
+    {
+      "kind": "ratio",
+      "left": 192,
+      "right": 768,
+      "expect": "quarter"
+    },
+    {
+      "kind": "ratio",
+      "left": 384,
+      "right": 768,
+      "expect": "half"
+    },
+    {
+      "kind": "ratio",
+      "left": 768,
+      "right": 1024,
+      "expect": 0.75
+    }
+  ]
+}

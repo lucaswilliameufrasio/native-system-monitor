@@ -32,7 +32,10 @@ de plataforma descritas abaixo. Ainda não é uma release V1 homologada.
   [guia de validação voluntária em hardware](docs/HARDWARE_VALIDATION.md); relatos
   não mudam o estado de suporte sem revisão.
 - A GUI oferece pt-BR/en-US, preferências locais SI/IEC e densidade confortável/
-  compacta. Preferências de bytes usam IEC e a densidade confortável por padrão.
+  compacta. O rótulo curto do português é PT-BR. Idioma e densidade ficam na
+  página Configurações, também aberta por Ctrl+, ou Command-vírgula. A aparência
+  segue `docs/design-system.md`. Preferências de bytes usam IEC e a densidade
+  confortável por padrão.
 - Histórico CPU/RAM é mantido em memória no agente, limitado ao número de
   amostras configurado (300 por padrão). É perdido quando o agente é encerrado.
 - Prometheus scrape e Remote Write são opcionais e desativados por padrão. A fila
