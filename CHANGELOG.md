@@ -4,6 +4,28 @@ As mudanças relevantes deste projeto serão registradas neste arquivo.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
+### Adicionado
+
+- Ordenação das colunas da página Rede: Interface, Tipo, Recebimento e Envio.
+  A página abre por Interface em ordem crescente. O primeiro clique em
+  Recebimento ou Envio coloca o maior tráfego no topo. Taxas ausentes ficam
+  no fim nas duas direções.
+
+### Alterado
+
+- A janela desktop segue o design system Núcleo: paleta, barra lateral e
+  gráficos de CPU e memória. O cabeçalho de latência de armazenamento foi
+  localizado, e as colunas de armazenamento cabem na janela mínima de 900 px.
+
+### Notas de validação
+
+- A ordenação foi coberta por testes de unidade e pela descrição acessível dos
+  cabeçalhos no renderer de teste do Slint. O clique na janela nativa com GPU
+  não foi exercitado nesta entrega.
+- A checagem visual do redesign usou o renderer de software do Slint.
+
 ## [0.2.0] - 2026-11-29
 
 ### Adicionado
