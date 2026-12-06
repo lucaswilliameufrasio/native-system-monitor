@@ -146,6 +146,11 @@ export struct NetworkInterfaceRow {
     kind: string,
     received: string,
     transmitted: string,
+    // Raw rates keep column sorting numeric. The visible cells use the formatted strings.
+    received-bytes-per-second: float,
+    transmitted-bytes-per-second: float,
+    received-known: bool,
+    transmitted-known: bool,
 }
 
 export struct BlockDeviceRow {
@@ -348,6 +353,7 @@ component SortHeader inherits Rectangle {
     in property <string> unsorted-description;
     in property <string> ascending-description;
     in property <string> descending-description;
+    in property <bool> align-end: true;
     callback requested(string);
     accessible-role: button;
     accessible-label: label;
@@ -367,7 +373,7 @@ component SortHeader inherits Rectangle {
         font-size: 12px;
         font-weight: 500;
         vertical-alignment: center;
-        horizontal-alignment: root.key == "name" ? left : right;
+        horizontal-alignment: root.align-end ? right : left;
         overflow: elide;
     }
     TouchArea { clicked => { root.requested(root.key); } }
@@ -788,6 +794,8 @@ export component MainWindow inherits Window {
     in-out property <string> network-interface-count: "—";
     in-out property <string> sort-key: "cpu";
     in-out property <bool> sort-descending: true;
+    in-out property <string> network-sort-key: "name";
+    in-out property <bool> network-sort-descending: false;
     in-out property <string> cpu-history-start-label: "";
     in-out property <string> memory-history-start-label: "";
     in-out property <string> cpu-history-accessible-summary: "";
@@ -824,6 +832,7 @@ export component MainWindow inherits Window {
     in-out property <HistoryRange> history-range: HistoryRange.five-minutes;
     callback filter-edited(string);
     callback sort-requested(string);
+    callback network-sort-requested(string);
     callback process-selected(string);
     callback process-action-command(string);
     callback history-range-selected(string);
@@ -1369,6 +1378,7 @@ export component MainWindow inherits Window {
                                         spacing: 10px;
                                         SortHeader {
                                             horizontal-stretch: 1;
+                                            align-end: false;
                                             label: root.process-column-label;
                                             key: "name";
                                             active-key: root.sort-key;
@@ -2152,10 +2162,52 @@ export component MainWindow inherits Window {
                                         padding-left: 16px;
                                         padding-right: 16px;
                                         spacing: 10px;
-                                        Text { text: root.network-interface-label; accessible-label: root.network-interface-label; color: Palette.text-secondary; font-size: 12px; font-weight: 500; horizontal-stretch: 1; vertical-alignment: center; }
-                                        Text { text: root.network-kind-label; accessible-label: root.network-kind-label; color: Palette.text-secondary; font-size: 12px; font-weight: 500; width: 120px; vertical-alignment: center; }
-                                        Text { text: root.network-received-label; accessible-label: root.network-received-label; color: Palette.text-secondary; font-size: 12px; font-weight: 500; width: 140px; horizontal-alignment: right; vertical-alignment: center; }
-                                        Text { text: root.network-sent-label; accessible-label: root.network-sent-label; color: Palette.text-secondary; font-size: 12px; font-weight: 500; width: 140px; horizontal-alignment: right; vertical-alignment: center; }
+                                        SortHeader {
+                                            horizontal-stretch: 1;
+                                            align-end: false;
+                                            label: root.network-interface-label;
+                                            key: "name";
+                                            active-key: root.network-sort-key;
+                                            descending: root.network-sort-descending;
+                                            unsorted-description: root.process-sort-unsorted-description;
+                                            ascending-description: root.process-sort-ascending-description;
+                                            descending-description: root.process-sort-descending-description;
+                                            requested(key) => { root.network-sort-requested(key); }
+                                        }
+                                        SortHeader {
+                                            width: 120px;
+                                            align-end: false;
+                                            label: root.network-kind-label;
+                                            key: "kind";
+                                            active-key: root.network-sort-key;
+                                            descending: root.network-sort-descending;
+                                            unsorted-description: root.process-sort-unsorted-description;
+                                            ascending-description: root.process-sort-ascending-description;
+                                            descending-description: root.process-sort-descending-description;
+                                            requested(key) => { root.network-sort-requested(key); }
+                                        }
+                                        SortHeader {
+                                            width: 140px;
+                                            label: root.network-received-label;
+                                            key: "received";
+                                            active-key: root.network-sort-key;
+                                            descending: root.network-sort-descending;
+                                            unsorted-description: root.process-sort-unsorted-description;
+                                            ascending-description: root.process-sort-ascending-description;
+                                            descending-description: root.process-sort-descending-description;
+                                            requested(key) => { root.network-sort-requested(key); }
+                                        }
+                                        SortHeader {
+                                            width: 140px;
+                                            label: root.network-sent-label;
+                                            key: "transmitted";
+                                            active-key: root.network-sort-key;
+                                            descending: root.network-sort-descending;
+                                            unsorted-description: root.process-sort-unsorted-description;
+                                            ascending-description: root.process-sort-ascending-description;
+                                            descending-description: root.process-sort-descending-description;
+                                            requested(key) => { root.network-sort-requested(key); }
+                                        }
                                     }
                                 }
 

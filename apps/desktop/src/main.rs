@@ -7,7 +7,7 @@ use native_monitor_ipc::wire::{
     ProcessAction as WireProcessAction, ProcessActionResult as WireProcessActionResult,
     ProcessMetrics,
 };
-use slint::{Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use slint::{Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -201,6 +201,68 @@ struct ProcessSort {
     descending: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum NetworkSortKey {
+    Name,
+    Kind,
+    Received,
+    Transmitted,
+}
+
+impl NetworkSortKey {
+    fn from_label(label: &str) -> Option<Self> {
+        match label {
+            "name" => Some(Self::Name),
+            "kind" => Some(Self::Kind),
+            "received" => Some(Self::Received),
+            "transmitted" => Some(Self::Transmitted),
+            _ => None,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Kind => "kind",
+            Self::Received => "received",
+            Self::Transmitted => "transmitted",
+        }
+    }
+
+    fn default_descending(self) -> bool {
+        matches!(self, Self::Received | Self::Transmitted)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct NetworkSort {
+    key: NetworkSortKey,
+    descending: bool,
+}
+
+impl Default for NetworkSort {
+    fn default() -> Self {
+        Self {
+            key: NetworkSortKey::Name,
+            descending: false,
+        }
+    }
+}
+
+fn next_network_sort(current: NetworkSort, key: NetworkSortKey) -> NetworkSort {
+    if current.key == key {
+        NetworkSort {
+            key,
+            descending: !current.descending,
+        }
+    } else {
+        NetworkSort {
+            key,
+            descending: key.default_descending(),
+        }
+    }
+}
+
 impl Default for ProcessSort {
     fn default() -> Self {
         Self {
@@ -214,6 +276,7 @@ impl Default for ProcessSort {
 struct UiPreferences {
     filter: String,
     sort: ProcessSort,
+    network_sort: NetworkSort,
     selected_process_key: Option<String>,
 }
 
@@ -702,6 +765,34 @@ fn main() -> Result<()> {
             }) {
                 debug!(%error, "could not update process sort indicator");
             }
+        }
+    });
+
+    let network_sort_preferences = Arc::clone(&preferences);
+    let weak_window_for_network_sort = window.as_weak();
+    window.on_network_sort_requested(move |label| {
+        let Some(key) = NetworkSortKey::from_label(label.as_str()) else {
+            warn!(sort_key = %label, "ignored unknown network sort key");
+            return;
+        };
+        let sort = match network_sort_preferences.lock() {
+            Ok(mut preferences) => {
+                let sort = next_network_sort(preferences.network_sort, key);
+                preferences.network_sort = sort;
+                sort
+            }
+            Err(error) => {
+                warn!(%error, "network sort state is unavailable");
+                return;
+            }
+        };
+        let weak_window = weak_window_for_network_sort.clone();
+        if let Err(error) = slint::invoke_from_event_loop(move || {
+            if let Some(window) = weak_window.upgrade() {
+                apply_network_sort(&window, sort);
+            }
+        }) {
+            debug!(%error, "could not update network sort");
         }
     });
 
@@ -1296,29 +1387,17 @@ fn main() -> Result<()> {
                                 } else {
                                     String::new()
                                 };
-                            let network_interfaces = snapshot
+                            let mut network_interfaces = snapshot
                                 .network_interfaces
                                 .iter()
-                                .map(|interface| NetworkInterfaceRow {
-                                    name: SharedString::from(interface.name.clone()),
-                                    kind: SharedString::from(network_interface_kind_label(
-                                        network_interface_kind_from_wire(
-                                            interface.kind,
-                                            response.protocol_minor,
-                                        ),
+                                .map(|interface| {
+                                    network_interface_row(
+                                        interface,
+                                        response.protocol_minor,
                                         &worker_catalogs,
                                         locale,
-                                    )),
-                                    received: SharedString::from(format_bytes_per_second(
-                                        interface.received_bytes_per_second,
-                                        locale,
                                         byte_unit_system,
-                                    )),
-                                    transmitted: SharedString::from(format_bytes_per_second(
-                                        interface.transmitted_bytes_per_second,
-                                        locale,
-                                        byte_unit_system,
-                                    )),
+                                    )
                                 })
                                 .collect::<Vec<_>>();
                             let network_status =
@@ -1456,6 +1535,7 @@ fn main() -> Result<()> {
                                 Arc::clone(&worker_agent_status_state);
                             let catalogs_for_agent_status = Arc::clone(&worker_catalogs);
                             let locale_for_agent_status = Arc::clone(&worker_locale);
+                            let network_sort_for_update = Arc::clone(&worker_preferences);
                             if let Err(error) = slint::invoke_from_event_loop(move || {
                                 let Some(window) = weak_for_update.upgrade() else {
                                     return;
@@ -1528,6 +1608,18 @@ fn main() -> Result<()> {
                                 window.set_volumes(ModelRc::new(VecModel::from(volumes)));
                                 window.set_volume_count(SharedString::from(volume_count));
                                 window.set_volume_status(SharedString::from(volume_status));
+                                let network_sort = match network_sort_for_update.lock() {
+                                    Ok(preferences) => preferences.network_sort,
+                                    Err(error) => {
+                                        warn!(%error, "network sort state is unavailable");
+                                        NetworkSort::default()
+                                    }
+                                };
+                                sort_network_rows(&mut network_interfaces, network_sort);
+                                window.set_network_sort_key(SharedString::from(
+                                    network_sort.key.label(),
+                                ));
+                                window.set_network_sort_descending(network_sort.descending);
                                 window.set_network_interfaces(ModelRc::new(VecModel::from(
                                     network_interfaces,
                                 )));
@@ -2146,6 +2238,103 @@ fn compare_optional_order<T: Ord>(
 ) -> std::cmp::Ordering {
     match (left, right) {
         (Some(left), Some(right)) => compare_order(left.cmp(&right), descending),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => std::cmp::Ordering::Equal,
+    }
+}
+
+fn network_interface_row(
+    interface: &native_monitor_ipc::wire::NetworkInterfaceMetrics,
+    protocol_minor: u32,
+    catalogs: &UiCatalogs,
+    locale: Locale,
+    byte_unit_system: ByteUnitSystem,
+) -> NetworkInterfaceRow {
+    let received = finite_nonnegative_rate(interface.received_bytes_per_second);
+    let transmitted = finite_nonnegative_rate(interface.transmitted_bytes_per_second);
+    NetworkInterfaceRow {
+        name: SharedString::from(interface.name.clone()),
+        kind: SharedString::from(network_interface_kind_label(
+            network_interface_kind_from_wire(interface.kind, protocol_minor),
+            catalogs,
+            locale,
+        )),
+        received: SharedString::from(format_bytes_per_second(received, locale, byte_unit_system)),
+        transmitted: SharedString::from(format_bytes_per_second(
+            transmitted,
+            locale,
+            byte_unit_system,
+        )),
+        received_bytes_per_second: received
+            .map(|bytes_per_second| bytes_per_second as f32)
+            .unwrap_or(0.0),
+        transmitted_bytes_per_second: transmitted
+            .map(|bytes_per_second| bytes_per_second as f32)
+            .unwrap_or(0.0),
+        received_known: received.is_some(),
+        transmitted_known: transmitted.is_some(),
+    }
+}
+
+fn finite_nonnegative_rate(bytes_per_second: Option<f64>) -> Option<f64> {
+    bytes_per_second
+        .filter(|bytes_per_second| bytes_per_second.is_finite() && *bytes_per_second >= 0.0)
+}
+
+fn apply_network_sort(window: &MainWindow, sort: NetworkSort) {
+    window.set_network_sort_key(SharedString::from(sort.key.label()));
+    window.set_network_sort_descending(sort.descending);
+    let model = window.get_network_interfaces();
+    let mut rows = Vec::with_capacity(model.row_count());
+    for index in 0..model.row_count() {
+        if let Some(row) = model.row_data(index) {
+            rows.push(row);
+        }
+    }
+    sort_network_rows(&mut rows, sort);
+    window.set_network_interfaces(ModelRc::new(VecModel::from(rows)));
+}
+
+fn sort_network_rows(rows: &mut [NetworkInterfaceRow], sort: NetworkSort) {
+    rows.sort_by(|left, right| {
+        let ordering = match sort.key {
+            NetworkSortKey::Name => compare_text(&left.name, &right.name, sort.descending),
+            NetworkSortKey::Kind => compare_text(&left.kind, &right.kind, sort.descending),
+            NetworkSortKey::Received => compare_optional_rate(
+                rate_from_row(left.received_known, left.received_bytes_per_second),
+                rate_from_row(right.received_known, right.received_bytes_per_second),
+                sort.descending,
+            ),
+            NetworkSortKey::Transmitted => compare_optional_rate(
+                rate_from_row(left.transmitted_known, left.transmitted_bytes_per_second),
+                rate_from_row(right.transmitted_known, right.transmitted_bytes_per_second),
+                sort.descending,
+            ),
+        };
+        ordering.then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+    });
+}
+
+fn compare_text(left: &str, right: &str, descending: bool) -> std::cmp::Ordering {
+    compare_order(left.to_lowercase().cmp(&right.to_lowercase()), descending)
+}
+
+fn rate_from_row(known: bool, bytes_per_second: f32) -> Option<f64> {
+    if known && bytes_per_second.is_finite() {
+        Some(f64::from(bytes_per_second))
+    } else {
+        None
+    }
+}
+
+fn compare_optional_rate(
+    left: Option<f64>,
+    right: Option<f64>,
+    descending: bool,
+) -> std::cmp::Ordering {
+    match (left, right) {
+        (Some(left), Some(right)) => compare_order(left.total_cmp(&right), descending),
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => std::cmp::Ordering::Equal,
@@ -3067,11 +3256,11 @@ mod tests {
     use super::{
         AgentStatusState, ByteUnitSystem, ChartHistoryRange, ChartHistoryUiState, ChartMetric,
         CountKind, CpuCoreRow, DensityPreference, EmptyDeviceCollection, FIVE_MINUTES_MS, GpuRow,
-        Locale, MAX_CHART_POINTS, MainPage, MainWindow, NetworkInterfaceRow, ONE_MINUTE_MS,
-        ProcessActionTarget, ProcessActionUiState, ProcessActionWorkflowState, ProcessRow,
-        ProcessSort, ProcessTreeStatus, SampleAgeState, SortKey, UiByteUnitSystem, UiCatalogs,
-        UiDensity, UiLanguage, UiSettings, UnsupportedCapability,
-        apply_agent_connection_status_texts, apply_agent_status_state,
+        Locale, MAX_CHART_POINTS, MainPage, MainWindow, NetworkInterfaceRow, NetworkSort,
+        NetworkSortKey, ONE_MINUTE_MS, ProcessActionTarget, ProcessActionUiState,
+        ProcessActionWorkflowState, ProcessRow, ProcessSort, ProcessTreeStatus, SampleAgeState,
+        SortKey, UiByteUnitSystem, UiCatalogs, UiDensity, UiLanguage, UiSettings,
+        UnsupportedCapability, apply_agent_connection_status_texts, apply_agent_status_state,
         apply_byte_unit_system_selection, apply_chart_texts, apply_chart_ui_state,
         apply_density_selection, apply_density_texts, apply_header_texts,
         apply_initial_metric_statuses, apply_navigation_texts, apply_network_texts,
@@ -3080,10 +3269,11 @@ mod tests {
         find_selected_process, format_bytes, format_bytes_per_second, format_gpu_clocks,
         format_latency_ms, format_operations_per_second, format_process_memory, gpu_status_label,
         memory_percentage, memory_status_description, memory_summary, metric_status_label,
-        network_interface_kind_from_wire, network_interface_kind_label, parse_process_identity_key,
-        process_action_force_confirmation_due, process_identity_key, process_row,
-        process_start_age_label, process_tree_rows, process_tree_status_text,
-        sample_age_status_text, select_history, sort_processes, swap_summary, unix_time_ms,
+        network_interface_kind_from_wire, network_interface_kind_label, next_network_sort,
+        parse_process_identity_key, process_action_force_confirmation_due, process_identity_key,
+        process_row, process_start_age_label, process_tree_rows, process_tree_status_text,
+        sample_age_status_text, select_history, sort_network_rows, sort_processes, swap_summary,
+        unix_time_ms,
     };
     use native_monitor_domain::{NetworkInterfaceKind, ProcessIdentity};
     use native_monitor_ipc::wire::{
@@ -3529,12 +3719,20 @@ mod tests {
                 kind: SharedString::from("Wi-Fi"),
                 received: SharedString::from("4,82 MiB/s"),
                 transmitted: SharedString::from("640 KiB/s"),
+                received_bytes_per_second: 0.0,
+                transmitted_bytes_per_second: 0.0,
+                received_known: false,
+                transmitted_known: false,
             },
             NetworkInterfaceRow {
                 name: SharedString::from("lo0"),
                 kind: SharedString::from("Loopback"),
                 received: SharedString::from("128 KiB/s"),
                 transmitted: SharedString::from("128 KiB/s"),
+                received_bytes_per_second: 0.0,
+                transmitted_bytes_per_second: 0.0,
+                received_known: false,
+                transmitted_known: false,
             },
         ])));
 
@@ -5967,6 +6165,10 @@ mod tests {
                     )),
                     received: SharedString::from("0 B/s"),
                     transmitted: SharedString::from("0 B/s"),
+                    received_bytes_per_second: 0.0,
+                    transmitted_bytes_per_second: 0.0,
+                    received_known: false,
+                    transmitted_known: false,
                 },
                 NetworkInterfaceRow {
                     name: SharedString::from("enp-test"),
@@ -5977,8 +6179,62 @@ mod tests {
                     )),
                     received: SharedString::from("—"),
                     transmitted: SharedString::from("—"),
+                    received_bytes_per_second: 0.0,
+                    transmitted_bytes_per_second: 0.0,
+                    received_known: false,
+                    transmitted_known: false,
                 },
             ])));
+
+            let mut interface_headers =
+                ElementHandle::find_by_accessible_label(&window, "Interface");
+            let interface_header = interface_headers
+                .next()
+                .expect("find the network interface sort header");
+            assert_eq!(
+                interface_header.accessible_role(),
+                Some(i_slint_backend_testing::AccessibleRole::Button)
+            );
+            assert_eq!(
+                interface_header
+                    .accessible_description()
+                    .expect("the interface header describes its sort state")
+                    .as_str(),
+                "Ordenação crescente"
+            );
+            for label in ["Tipo", "Recebimento", "Envio"] {
+                let mut headers = ElementHandle::find_by_accessible_label(&window, label);
+                let header = headers
+                    .next()
+                    .unwrap_or_else(|| panic!("missing Portuguese network header {label}"));
+                assert_eq!(
+                    header.accessible_role(),
+                    Some(i_slint_backend_testing::AccessibleRole::Button),
+                    "{label} should be a sortable column"
+                );
+                assert_eq!(
+                    header
+                        .accessible_description()
+                        .unwrap_or_else(|| panic!("{label} should describe its sort state"))
+                        .as_str(),
+                    "A lista não está ordenada por esta coluna"
+                );
+            }
+            window.set_network_sort_key(SharedString::from("received"));
+            window.set_network_sort_descending(true);
+            let mut received_headers =
+                ElementHandle::find_by_accessible_label(&window, "Recebimento");
+            assert_eq!(
+                received_headers
+                    .next()
+                    .expect("find the received sort header")
+                    .accessible_description()
+                    .expect("descending sort description is accessible")
+                    .as_str(),
+                "Ordenação decrescente"
+            );
+            window.set_network_sort_key(SharedString::from("name"));
+            window.set_network_sort_descending(false);
 
             let mut loopback_rows =
                 ElementHandle::find_by_accessible_label(&window, "lo, Loopback");
@@ -6056,6 +6312,10 @@ mod tests {
                     )),
                     received: SharedString::from("0 B/s"),
                     transmitted: SharedString::from("0 B/s"),
+                    received_bytes_per_second: 0.0,
+                    transmitted_bytes_per_second: 0.0,
+                    received_known: false,
+                    transmitted_known: false,
                 },
                 NetworkInterfaceRow {
                     name: SharedString::from("enp-test"),
@@ -6066,6 +6326,10 @@ mod tests {
                     )),
                     received: SharedString::from("—"),
                     transmitted: SharedString::from("—"),
+                    received_bytes_per_second: 0.0,
+                    transmitted_bytes_per_second: 0.0,
+                    received_known: false,
+                    transmitted_known: false,
                 },
             ])));
             assert!(
@@ -6296,6 +6560,115 @@ mod tests {
                 .collect::<Vec<_>>(),
             [3, 1, 2]
         );
+    }
+
+    #[test]
+    fn network_sort_orders_names_and_puts_missing_rates_last() {
+        let mut rows = vec![
+            rated_interface("utun8", "Desconhecido", Some(10.0), Some(1.0)),
+            rated_interface("en0", "Desconhecido", Some(1_000.0), None),
+            rated_interface("lo0", "Loopback", None, Some(50.0)),
+        ];
+
+        sort_network_rows(&mut rows, NetworkSort::default());
+        assert_eq!(interface_names(&rows), ["en0", "lo0", "utun8"]);
+
+        sort_network_rows(
+            &mut rows,
+            NetworkSort {
+                key: NetworkSortKey::Name,
+                descending: true,
+            },
+        );
+        assert_eq!(interface_names(&rows), ["utun8", "lo0", "en0"]);
+
+        sort_network_rows(
+            &mut rows,
+            NetworkSort {
+                key: NetworkSortKey::Received,
+                descending: true,
+            },
+        );
+        assert_eq!(interface_names(&rows), ["en0", "utun8", "lo0"]);
+
+        sort_network_rows(
+            &mut rows,
+            NetworkSort {
+                key: NetworkSortKey::Received,
+                descending: false,
+            },
+        );
+        assert_eq!(interface_names(&rows), ["utun8", "en0", "lo0"]);
+
+        sort_network_rows(
+            &mut rows,
+            NetworkSort {
+                key: NetworkSortKey::Kind,
+                descending: false,
+            },
+        );
+        assert_eq!(interface_names(&rows), ["en0", "utun8", "lo0"]);
+
+        sort_network_rows(
+            &mut rows,
+            NetworkSort {
+                key: NetworkSortKey::Transmitted,
+                descending: true,
+            },
+        );
+        assert_eq!(interface_names(&rows), ["lo0", "utun8", "en0"]);
+    }
+
+    #[test]
+    fn network_sort_click_toggles_direction_and_uses_descending_rates() {
+        let name_ascending = NetworkSort::default();
+        let name_descending = next_network_sort(name_ascending, NetworkSortKey::Name);
+        assert_eq!(
+            name_descending,
+            NetworkSort {
+                key: NetworkSortKey::Name,
+                descending: true,
+            }
+        );
+
+        let received_descending = next_network_sort(name_descending, NetworkSortKey::Received);
+        assert_eq!(
+            received_descending,
+            NetworkSort {
+                key: NetworkSortKey::Received,
+                descending: true,
+            }
+        );
+        let received_ascending = next_network_sort(received_descending, NetworkSortKey::Received);
+        assert_eq!(
+            received_ascending,
+            NetworkSort {
+                key: NetworkSortKey::Received,
+                descending: false,
+            }
+        );
+    }
+
+    fn rated_interface(
+        name: &str,
+        kind: &str,
+        received_bytes_per_second: Option<f64>,
+        transmitted_bytes_per_second: Option<f64>,
+    ) -> NetworkInterfaceRow {
+        NetworkInterfaceRow {
+            name: SharedString::from(name),
+            kind: SharedString::from(kind),
+            received: SharedString::from("—"),
+            transmitted: SharedString::from("—"),
+            received_bytes_per_second: received_bytes_per_second.unwrap_or(0.0) as f32,
+            transmitted_bytes_per_second: transmitted_bytes_per_second.unwrap_or(0.0) as f32,
+            received_known: received_bytes_per_second.is_some(),
+            transmitted_known: transmitted_bytes_per_second.is_some(),
+        }
+    }
+
+    fn interface_names(rows: &[NetworkInterfaceRow]) -> Vec<&str> {
+        rows.iter().map(|row| row.name.as_str()).collect()
     }
 
     #[test]
