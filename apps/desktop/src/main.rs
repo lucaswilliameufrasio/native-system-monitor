@@ -384,8 +384,19 @@ impl Default for ChartHistoryUiState {
 fn main() -> Result<()> {
     initialize_logging();
 
+    #[cfg(target_os = "linux")]
+    if let Err(error) = install_freedesktop_identity() {
+        warn!(%error, "could not install the desktop application entry");
+    }
+
     let ui_catalogs = Arc::new(UiCatalogs::load()?);
     let window = MainWindow::new().context("create the desktop window")?;
+    // Wayland ignores the window icon and finds this id in the desktop entry.
+    // Slint only accepts the id after its platform exists, and winit reads it
+    // when the native window is created inside `window.run()`.
+    if let Err(error) = slint::set_xdg_app_id(DESKTOP_APP_ID) {
+        warn!(%error, "could not set the window application id");
+    }
     let menu_bar = install_menu_bar(&window)?;
     let menu_bar_weak = menu_bar.as_ref().map(|tray| tray.as_weak());
     let slowdown_texts = Arc::new(Mutex::new(SlowdownTexts::waiting()));
@@ -1895,6 +1906,152 @@ fn install_menu_bar(window: &MainWindow) -> Result<Option<StatusTray>> {
     }
 }
 
+const DESKTOP_APP_ID: &str = "com.native-system-monitor";
+
+fn freedesktop_entry(executable: &str) -> String {
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Version=1.0\n\
+         Name=Monitor do Sistema\n\
+         Name[pt_BR]=Monitor do Sistema\n\
+         Name[en_US]=System Monitor\n\
+         GenericName=System Monitor\n\
+         Comment=Native system monitor\n\
+         Exec={exec}\n\
+         Icon={DESKTOP_APP_ID}\n\
+         Terminal=false\n\
+         Categories=System;Monitor;\n\
+         StartupWMClass={DESKTOP_APP_ID}\n\
+         X-NativeMonitor-Managed=managed-by-native-system-monitor\n",
+        exec = desktop_exec_field(executable),
+    )
+}
+
+fn desktop_exec_field(executable: &str) -> String {
+    let mut quoted = String::from("\"");
+    for character in executable.chars() {
+        match character {
+            '\\' | '"' | '`' | '$' => {
+                quoted.push('\\');
+                quoted.push(character);
+            }
+            '%' => quoted.push_str("%%"),
+            _ => quoted.push(character),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+#[cfg(target_os = "linux")]
+fn install_freedesktop_identity() -> Result<()> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .context("HOME is not set")?;
+    if !home.is_absolute() {
+        bail!("HOME must be an absolute path");
+    }
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local").join("share"));
+    if !data_home.is_absolute() {
+        bail!("XDG_DATA_HOME must be an absolute path");
+    }
+    let executable = std::env::current_exe().context("read the desktop executable path")?;
+    let executable = executable
+        .to_str()
+        .context("desktop executable path is not valid UTF-8")?;
+    let applications = data_home.join("applications");
+    std::fs::create_dir_all(&applications)
+        .with_context(|| format!("create {}", applications.display()))?;
+    let entry_path = applications.join(format!("{DESKTOP_APP_ID}.desktop"));
+    let entry = freedesktop_entry(executable);
+    if let Ok(existing) = std::fs::read_to_string(&entry_path)
+        && !existing.contains("managed-by-native-system-monitor")
+    {
+        bail!(
+            "refusing to replace an unmanaged desktop entry at {}",
+            entry_path.display()
+        );
+    }
+    std::fs::write(&entry_path, entry)
+        .with_context(|| format!("write {}", entry_path.display()))?;
+
+    let icons = [
+        (
+            16,
+            include_bytes!("../../../brand/logo/png/app-icon-16.png").as_slice(),
+        ),
+        (
+            32,
+            include_bytes!("../../../brand/logo/png/app-icon-32.png").as_slice(),
+        ),
+        (
+            48,
+            include_bytes!("../../../brand/logo/png/app-icon-48.png").as_slice(),
+        ),
+        (
+            64,
+            include_bytes!("../../../brand/logo/png/app-icon-64.png").as_slice(),
+        ),
+        (
+            128,
+            include_bytes!("../../../brand/logo/png/app-icon-128.png").as_slice(),
+        ),
+        (
+            256,
+            include_bytes!("../../../brand/logo/png/app-icon-256.png").as_slice(),
+        ),
+        (
+            512,
+            include_bytes!("../../../brand/logo/png/app-icon-512.png").as_slice(),
+        ),
+    ];
+    for (size, bytes) in icons {
+        let directory = data_home
+            .join("icons")
+            .join("hicolor")
+            .join(format!("{size}x{size}"))
+            .join("apps");
+        std::fs::create_dir_all(&directory)
+            .with_context(|| format!("create {}", directory.display()))?;
+        let icon_path = directory.join(format!("{DESKTOP_APP_ID}.png"));
+        std::fs::write(&icon_path, bytes)
+            .with_context(|| format!("write {}", icon_path.display()))?;
+    }
+    refresh_hicolor_icon_cache(&data_home.join("icons").join("hicolor"));
+    Ok(())
+}
+
+/// A stale `icon-theme.cache` hides icons added after it was built.
+#[cfg(target_os = "linux")]
+fn refresh_hicolor_icon_cache(hicolor: &Path) {
+    for program in ["gtk4-update-icon-cache", "gtk-update-icon-cache"] {
+        match std::process::Command::new(program)
+            .arg("-f")
+            .arg("-t")
+            .arg(hicolor)
+            .output()
+        {
+            Ok(output) if output.status.success() => return,
+            Ok(_) => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                warn!(%error, program, "could not refresh the icon theme cache");
+                return;
+            }
+        }
+    }
+
+    let cache_path = hicolor.join("icon-theme.cache");
+    if cache_path.is_file()
+        && let Err(error) = std::fs::remove_file(&cache_path)
+    {
+        warn!(%error, "could not drop the stale icon theme cache");
+    }
+}
+
 fn discover_agent_executable() -> Result<PathBuf> {
     let desktop_path = std::env::current_exe().context("read the desktop executable path")?;
     let desktop_directory = desktop_path
@@ -3267,13 +3424,13 @@ mod tests {
         apply_overview_texts, apply_performance_texts, apply_process_texts, apply_storage_texts,
         apply_ui_settings, chart_accessible_summary, compare_optional_cpu, downsample_max,
         find_selected_process, format_bytes, format_bytes_per_second, format_gpu_clocks,
-        format_latency_ms, format_operations_per_second, format_process_memory, gpu_status_label,
-        memory_percentage, memory_status_description, memory_summary, metric_status_label,
-        network_interface_kind_from_wire, network_interface_kind_label, next_network_sort,
-        parse_process_identity_key, process_action_force_confirmation_due, process_identity_key,
-        process_row, process_start_age_label, process_tree_rows, process_tree_status_text,
-        sample_age_status_text, select_history, sort_network_rows, sort_processes, swap_summary,
-        unix_time_ms,
+        format_latency_ms, format_operations_per_second, format_process_memory, freedesktop_entry,
+        gpu_status_label, memory_percentage, memory_status_description, memory_summary,
+        metric_status_label, network_interface_kind_from_wire, network_interface_kind_label,
+        next_network_sort, parse_process_identity_key, process_action_force_confirmation_due,
+        process_identity_key, process_row, process_start_age_label, process_tree_rows,
+        process_tree_status_text, sample_age_status_text, select_history, sort_network_rows,
+        sort_processes, swap_summary, unix_time_ms,
     };
     use native_monitor_domain::{NetworkInterfaceKind, ProcessIdentity};
     use native_monitor_ipc::wire::{
@@ -6560,6 +6717,19 @@ mod tests {
                 .collect::<Vec<_>>(),
             [3, 1, 2]
         );
+    }
+
+    #[test]
+    fn freedesktop_entry_names_the_app_and_points_at_its_icon() {
+        let entry = freedesktop_entry("/opt/native monitor/native-monitor-desktop");
+
+        assert!(entry.contains("Name=Monitor do Sistema\n"));
+        assert!(entry.contains("Name[pt_BR]=Monitor do Sistema\n"));
+        assert!(entry.contains("Name[en_US]=System Monitor\n"));
+        assert!(entry.contains("Icon=com.native-system-monitor\n"));
+        assert!(entry.contains("StartupWMClass=com.native-system-monitor\n"));
+        assert!(entry.contains("Exec=\"/opt/native monitor/native-monitor-desktop\"\n"));
+        assert!(entry.contains("X-NativeMonitor-Managed=managed-by-native-system-monitor\n"));
     }
 
     #[test]
