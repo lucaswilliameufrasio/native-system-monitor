@@ -8,7 +8,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(20);
+#[cfg(target_os = "macos")]
 const COMMAND_TIMEOUT: Duration = Duration::from_millis(1500);
+#[cfg(target_os = "macos")]
 const MAX_COMMAND_BYTES: u64 = 32 * 1024;
 
 #[cfg(target_os = "macos")]
@@ -177,6 +179,7 @@ fn command_stdout(program: &str, arguments: &[&str]) -> Option<String> {
     }
 }
 
+#[cfg(any(test, target_os = "macos"))]
 pub(crate) fn parse_tmutil_status(text: &str) -> (bool, Option<String>) {
     let mut running = false;
     let mut phase = None;
@@ -199,6 +202,7 @@ pub(crate) fn parse_tmutil_status(text: &str) -> (bool, Option<String>) {
     (running, phase)
 }
 
+#[cfg(any(test, target_os = "macos"))]
 fn time_machine_phase_label(raw: &str) -> Option<&'static str> {
     match raw {
         "Copying" => Some("copiando arquivos"),
@@ -211,6 +215,7 @@ fn time_machine_phase_label(raw: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(any(test, target_os = "macos"))]
 pub(crate) fn paths_from_lsof_field_output(text: &str) -> Vec<String> {
     let mut paths = Vec::new();
 
@@ -229,6 +234,7 @@ pub(crate) fn paths_from_lsof_field_output(text: &str) -> Vec<String> {
     paths
 }
 
+#[cfg(any(test, target_os = "macos"))]
 pub(crate) fn spotlight_volume_from_paths(paths: &[String]) -> Option<String> {
     let mut saw_data_volume = false;
     let mut macintosh_hd = None;
@@ -256,6 +262,7 @@ pub(crate) fn spotlight_volume_from_paths(paths: &[String]) -> Option<String> {
     macintosh_hd.and_then(|name| sanitize_volume_name(&name))
 }
 
+#[cfg(any(test, target_os = "macos"))]
 fn volume_name(path: &str) -> Option<&str> {
     let rest = path.strip_prefix("/Volumes/")?;
     let name = rest.split('/').next()?;
@@ -265,6 +272,7 @@ fn volume_name(path: &str) -> Option<&str> {
     Some(name)
 }
 
+#[cfg(any(test, target_os = "macos"))]
 fn sanitize_volume_name(name: &str) -> Option<String> {
     let length = name.chars().count();
     if length == 0 || length > 32 {
