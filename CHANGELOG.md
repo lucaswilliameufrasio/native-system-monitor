@@ -4,6 +4,22 @@ As mudanças relevantes deste projeto serão registradas neste arquivo.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+### Corrigido
+
+- No macOS, o Dock e o alternador de aplicativos mostram o ícone Núcleo. O
+  ícone declarado na janela não chega ao Dock.
+- No Wayland, o nome e o ícone do aplicativo aparecem na barra de tarefas. O
+  compositor associa a janela pelo id da entrada desktop, e um cache hicolor
+  antigo escondia o ícone recém-copiado.
+- Os parsers de Time Machine e Spotlight compilam só no macOS, onde são usados.
+
+### Notas de validação
+
+- O ícone do Dock foi conferido neste Mac na janela que contém a correção. O
+  contrato IPC local não muda.
+
 ## [0.3.0] - 2026-12-06
 
 ### Adicionado

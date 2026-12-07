@@ -3008,7 +3008,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-agent"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "native-monitor-collector-api",
@@ -3024,14 +3024,14 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-agent-lifecycle"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
 ]
 
 [[package]]
 name = "native-monitor-collector-api"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "native-monitor-domain",
  "thiserror 2.0.21",
@@ -3039,7 +3039,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-collectors-common"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "native-monitor-collector-api",
  "native-monitor-collectors-linux",
@@ -3050,7 +3050,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-collectors-linux"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "libloading",
  "native-monitor-domain",
@@ -3058,7 +3058,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-collectors-nvidia"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "native-monitor-domain",
  "nvml-wrapper",
@@ -3066,7 +3066,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-desktop"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "i-slint-backend-testing",
@@ -3088,11 +3088,11 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-domain"
-version = "0.3.0"
+version = "0.3.1"
 
 [[package]]
 name = "native-monitor-exporters"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "native-monitor-domain",
  "prost",
@@ -3106,7 +3106,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-ipc"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "interprocess",
@@ -3125,7 +3125,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-process-control"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "native-monitor-domain",
  "rustix 1.1.5",
@@ -3135,7 +3135,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitor-settings"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -3145,7 +3145,7 @@ dependencies = [
 
 [[package]]
 name = "native-monitorctl"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anyhow",
  "native-monitor-ipc",
