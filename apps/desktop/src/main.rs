@@ -397,6 +397,10 @@ fn main() -> Result<()> {
     if let Err(error) = slint::set_xdg_app_id(DESKTOP_APP_ID) {
         warn!(%error, "could not set the window application id");
     }
+    // macOS Dock and Cmd-Tab ignore `Window.icon`. winit's `set_window_icon`
+    // is a no-op there; the icon has to be published on `NSApplication`.
+    #[cfg(target_os = "macos")]
+    install_macos_dock_icon();
     let menu_bar = install_menu_bar(&window)?;
     let menu_bar_weak = menu_bar.as_ref().map(|tray| tray.as_weak());
     let slowdown_texts = Arc::new(Mutex::new(SlowdownTexts::waiting()));
@@ -1794,6 +1798,14 @@ fn main() -> Result<()> {
         .context("start the desktop IPC worker")?;
 
     let _menu_bar = menu_bar;
+    // AppKit can replace a Dock icon set before the event loop starts, so
+    // publish it again on the first turn of the loop.
+    #[cfg(target_os = "macos")]
+    let dock_icon_timer = slint::Timer::default();
+    #[cfg(target_os = "macos")]
+    dock_icon_timer.start(slint::TimerMode::SingleShot, Duration::ZERO, || {
+        install_macos_dock_icon();
+    });
     let run_result = window.run();
     stop_worker.store(true, Ordering::Release);
     worker.thread().unpark();
@@ -1906,8 +1918,42 @@ fn install_menu_bar(window: &MainWindow) -> Result<Option<StatusTray>> {
     }
 }
 
+#[cfg(any(test, target_os = "macos"))]
+fn dock_icon_png() -> &'static [u8] {
+    include_bytes!("../../../brand/logo/png/app-icon-512.png")
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn install_macos_dock_icon() {
+    use objc2::AllocAnyThread;
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::{NSData, NSSize};
+
+    let Some(main_thread) = MainThreadMarker::new() else {
+        warn!("dock icon can only be installed on the main thread");
+        return;
+    };
+    let data = NSData::with_bytes(dock_icon_png());
+    let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) else {
+        warn!("could not decode the dock icon");
+        return;
+    };
+    // 128pt is the Dock's large icon size. The 512px bitmap stays the
+    // representation, so Retina scales from the pixels instead of the points.
+    image.setSize(NSSize::new(128.0, 128.0));
+    let application = NSApplication::sharedApplication(main_thread);
+    // Safety: the image is a live NSImage, so this is not the nil argument
+    // that would clear the Dock icon. AppKit retains the image.
+    unsafe {
+        application.setApplicationIconImage(Some(&image));
+    }
+}
+
 const DESKTOP_APP_ID: &str = "com.native-system-monitor";
 
+#[cfg(any(test, target_os = "linux"))]
 fn freedesktop_entry(executable: &str) -> String {
     format!(
         "[Desktop Entry]\n\
@@ -1928,6 +1974,7 @@ fn freedesktop_entry(executable: &str) -> String {
     )
 }
 
+#[cfg(any(test, target_os = "linux"))]
 fn desktop_exec_field(executable: &str) -> String {
     let mut quoted = String::from("\"");
     for character in executable.chars() {
@@ -3422,15 +3469,16 @@ mod tests {
         apply_density_selection, apply_density_texts, apply_header_texts,
         apply_initial_metric_statuses, apply_navigation_texts, apply_network_texts,
         apply_overview_texts, apply_performance_texts, apply_process_texts, apply_storage_texts,
-        apply_ui_settings, chart_accessible_summary, compare_optional_cpu, downsample_max,
-        find_selected_process, format_bytes, format_bytes_per_second, format_gpu_clocks,
-        format_latency_ms, format_operations_per_second, format_process_memory, freedesktop_entry,
-        gpu_status_label, memory_percentage, memory_status_description, memory_summary,
-        metric_status_label, network_interface_kind_from_wire, network_interface_kind_label,
-        next_network_sort, parse_process_identity_key, process_action_force_confirmation_due,
-        process_identity_key, process_row, process_start_age_label, process_tree_rows,
-        process_tree_status_text, sample_age_status_text, select_history, sort_network_rows,
-        sort_processes, swap_summary, unix_time_ms,
+        apply_ui_settings, chart_accessible_summary, compare_optional_cpu, dock_icon_png,
+        downsample_max, find_selected_process, format_bytes, format_bytes_per_second,
+        format_gpu_clocks, format_latency_ms, format_operations_per_second, format_process_memory,
+        freedesktop_entry, gpu_status_label, memory_percentage, memory_status_description,
+        memory_summary, metric_status_label, network_interface_kind_from_wire,
+        network_interface_kind_label, next_network_sort, parse_process_identity_key,
+        process_action_force_confirmation_due, process_identity_key, process_row,
+        process_start_age_label, process_tree_rows, process_tree_status_text,
+        sample_age_status_text, select_history, sort_network_rows, sort_processes, swap_summary,
+        unix_time_ms,
     };
     use native_monitor_domain::{NetworkInterfaceKind, ProcessIdentity};
     use native_monitor_ipc::wire::{
@@ -6717,6 +6765,19 @@ mod tests {
                 .collect::<Vec<_>>(),
             [3, 1, 2]
         );
+    }
+
+    #[test]
+    fn dock_icon_png_is_a_square_image_large_enough_for_the_dock() {
+        let bytes = dock_icon_png();
+        assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert_eq!(&bytes[12..16], b"IHDR");
+        let width = u32::from_be_bytes(bytes[16..20].try_into().expect("png width"));
+        let height = u32::from_be_bytes(bytes[20..24].try_into().expect("png height"));
+        assert_eq!(width, height);
+        assert!(width >= 256);
+        assert_eq!(bytes[24], 8);
+        assert_eq!(bytes[25], 6);
     }
 
     #[test]
